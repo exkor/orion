@@ -281,6 +281,7 @@ public final class Session {
             // Someone else (likely the owner) is playing on this account: don't fight over it.
             state = State.STOPPED;
             EventLog.warn("Disconnected: " + reason + " The account is in use elsewhere; press Start when it is free");
+            com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.DISCONNECT, "Kicked: account in use elsewhere. Bot stopped; press Start when free.");
             return;
         }
         if (lower.contains("invalid session") || lower.contains("failed to verify username")
@@ -306,6 +307,7 @@ public final class Session {
         state = State.WAITING;
         nextAttemptAt = now + wait;
         EventLog.warn("Disconnected: " + reason + ". Reconnecting in " + wait / 1000 + " s");
+        com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.DISCONNECT, "Disconnected: " + reason + ". Reconnecting in " + wait / 1000 + " s");
     }
 
     /** Disconnects on purpose (stop, pause, reconnect), also cancelling a connection still in progress. */

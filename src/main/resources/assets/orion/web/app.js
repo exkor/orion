@@ -59,7 +59,6 @@ function render(s) {
   const now = Date.now();
   const [label, kind] = STATE[s.state] || [s.state, ""];
   pill($("state"), label, kind);
-  $("mode").textContent = s.practice ? "practice" : "live";
   $("where").textContent = s.location || "–";
   $("account").textContent = s.account || "–";
   $("purse").textContent = coins(s.purse);
@@ -116,6 +115,8 @@ function renderSource(s) {
   if (link) $("login-link").href = link;
   $("seen").textContent = s.seen;
   $("would-buy").textContent = s.wouldBuy;
+  $("flip-counts").textContent = `${s.seen} seen · ${s.wouldBuy} to buy`;
+  $("source-msg").textContent = s.lastMessage ? "Last message: " + s.lastMessage : "";
 }
 
 function addFlips(flips) {
@@ -178,6 +179,7 @@ function addBuys(attempts) {
   if (confirmTimes.length) {
     const avg = Math.round(confirmTimes.reduce((s, x) => s + x, 0) / confirmTimes.length);
     $("buy-avg").textContent = `menu opens in ~${avg} ms`;
+    $("speed").textContent = `~${avg} ms (last ${confirmTimes.length})`;
   }
 }
 
@@ -192,8 +194,21 @@ $("kill").addEventListener("click", () => control("kill"));
 
 const STATE_TEXT = { BOUGHT: "bought, to claim", CLAIMED: "claimed, to list", LISTED: "listed", COLLECTED: "sold" };
 
+function signed(n) {
+  return (n > 0 ? "+" : "") + short(n);
+}
+
+function tile(id, text, n) {
+  $(id).textContent = text;
+  $(id).className = "value" + (n > 0 ? " pos" : n < 0 ? " neg" : "");
+}
+
 function renderItems(d) {
   const t = d.totals;
+  tile("sum-today", signed(t.profitToday), t.profitToday);
+  tile("sum-total", signed(t.profitTotal), t.profitTotal);
+  tile("sum-items", `${t.sold} · ${t.listed}`, 0);
+  tile("sum-tied", short(t.tiedUp), 0);
   const kind = t.profitTotal > 0 ? "good" : t.profitTotal < 0 ? "bad" : "";
   pill($("profit"), `${t.profitToday >= 0 ? "+" : ""}${short(t.profitToday)} today · ${t.profitTotal >= 0 ? "+" : ""}${short(t.profitTotal)} total`, kind);
   $("items-info").textContent = `${t.sold} sold · ${t.listed} listed · ${short(t.tiedUp)} tied up`
@@ -327,5 +342,127 @@ for (const button of document.querySelectorAll("[data-action]")) {
     setTimeout(refresh, 300);
   });
 }
+
+// ---- tabs ----
+
+const TAB_KEY = "orion.tab";
+
+function showTab(name) {
+  for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("active", b.dataset.tab === name);
+  for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
+  try { localStorage.setItem(TAB_KEY, name); } catch { /* private mode */ }
+  if (name === "settings") loadSettings();
+}
+
+for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
+
+// ---- settings ----
+
+let settings = null;
+
+function parseCoins(text) {
+  const m = String(text).trim().toLowerCase().replace(/,/g, "").match(/^(\d+(?:\.\d+)?)\s*([kmb]?)$/);
+  if (!m) return NaN;
+  return Math.round(parseFloat(m[1]) * { "": 1, k: 1e3, m: 1e6, b: 1e9 }[m[2]]);
+}
+
+function field(key) {
+  const [section, name] = key.split(".");
+  return [section, name];
+}
+
+function fillSettings(s) {
+  settings = s;
+  for (const input of document.querySelectorAll("#settings [data-key]")) {
+    const [section, name] = field(input.dataset.key);
+    const v = s[section][name];
+    input.classList.remove("bad");
+    if (input.type === "checkbox") input.checked = !!v;
+    else if (input.hasAttribute("data-list")) input.value = (v || []).join(", ");
+    else if (input.hasAttribute("data-coins")) input.value = Number(v).toLocaleString("en-US");
+    else input.value = v;
+  }
+  $("webhook").value = "";
+  $("webhook-state").textContent = s.alerts.webhookSet ? "A webhook is set (hidden). Type a new one to replace it." : "No webhook: alerts are off.";
+  $("webhook-remove").hidden = !s.alerts.webhookSet;
+}
+
+async function loadSettings() {
+  try {
+    fillSettings(await api("/api/settings"));
+    $("settings-msg").textContent = "";
+  } catch (e) {
+    if (e.unauthorized) return showLogin("Wrong token");
+    message("Could not load the settings.", "bad");
+  }
+}
+
+function message(text, kind) {
+  $("settings-msg").textContent = text;
+  $("settings-msg").className = "hint " + (kind || "");
+}
+
+/** Only the values that changed, as {section: {name: value}}; null if a field is not valid. */
+function changes() {
+  const out = {};
+  let ok = true;
+  for (const input of document.querySelectorAll("#settings [data-key]")) {
+    const [section, name] = field(input.dataset.key);
+    const old = settings[section][name];
+    let v;
+    if (input.type === "checkbox") v = input.checked;
+    else if (input.hasAttribute("data-list")) v = input.value.split(",").map((x) => x.trim()).filter(Boolean);
+    else if (input.hasAttribute("data-coins")) v = parseCoins(input.value);
+    else v = Number(input.value);
+    const bad = typeof v === "number" && !Number.isFinite(v);
+    input.classList.toggle("bad", bad);
+    if (bad) { ok = false; continue; }
+    if (JSON.stringify(v) !== JSON.stringify(old)) (out[section] ||= {})[name] = v;
+  }
+  const hook = $("webhook").value.trim();
+  if (hook) (out.alerts ||= {}).webhookUrl = hook;
+  return ok ? out : null;
+}
+
+async function saveSettings(patch) {
+  const res = await fetch("/api/settings", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (res.status === 401) return showLogin("Wrong token");
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) return message((body.errors || ["Not saved."]).join(" · "), "bad");
+  message("Saved.", "good");
+  loadSettings();
+}
+
+$("settings").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const patch = changes();
+  if (!patch) return message("Fix the fields marked in red (use numbers like 2.5M, 750k or 1500000).", "bad");
+  if (!Object.keys(patch).length) return message("Nothing changed.", "");
+  saveSettings(patch);
+});
+
+$("settings-reload").addEventListener("click", loadSettings);
+
+$("webhook-remove").addEventListener("click", () => {
+  if (confirm("Remove the Discord webhook? Alerts stop.")) saveSettings({ alerts: { webhookUrl: "" } });
+});
+
+// ---- start ----
+
+// The desktop app opens the page as …/#token=…: keep the token, drop it from the address bar.
+const fromLink = new URLSearchParams(location.hash.slice(1)).get("token");
+if (fromLink) {
+  token = fromLink;
+  store(token);
+  history.replaceState(null, "", location.pathname);
+}
+
+let savedTab = "overview";
+try { savedTab = localStorage.getItem(TAB_KEY) || "overview"; } catch { /* private mode */ }
+showTab(document.querySelector(`[data-panel="${savedTab}"]`) ? savedTab : "overview");
 
 token ? showApp() : showLogin();

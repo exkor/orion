@@ -33,61 +33,150 @@
       </div>
     </div>
 
-    <div class="card status">
-      <div class="state"><span id="state" class="pill">…</span><span id="mode" class="pill muted"></span></div>
-      <dl>
-        <dt>Where</dt><dd id="where">–</dd>
-        <dt>Account</dt><dd id="account">–</dd>
-        <dt>Purse</dt><dd id="purse">–</dd>
-        <dt>Online for</dt><dd id="online">–</dd>
-        <dt>Next attempt</dt><dd id="next">–</dd>
-        <dt>Failed reconnects</dt><dd id="failures">–</dd>
-        <dt>Last disconnect</dt><dd id="last">–</dd>
-        <dt>Client up</dt><dd id="uptime">–</dd>
-      </dl>
+    <div class="summary">
+      <div class="tile"><span class="label">Profit today</span><span id="sum-today" class="value">–</span></div>
+      <div class="tile"><span class="label">Total</span><span id="sum-total" class="value">–</span></div>
+      <div class="tile"><span class="label">Sold · listed</span><span id="sum-items" class="value">–</span></div>
+      <div class="tile"><span class="label">Tied up</span><span id="sum-tied" class="value">–</span></div>
     </div>
 
-    <div class="controls">
-      <button data-action="start">Start</button>
-      <button data-action="reconnect">Reconnect</button>
-      <button data-action="stop" class="danger">Stop</button>
-    </div>
+    <nav class="tabs" role="tablist">
+      <button data-tab="overview" class="active">Overview</button>
+      <button data-tab="items">Items</button>
+      <button data-tab="buys">Buys</button>
+      <button data-tab="flips">Flips</button>
+      <button data-tab="settings">Settings</button>
+      <button data-tab="log">Log</button>
+    </nav>
 
-    <div class="card">
-      <div class="row"><h2>Booster Cookie</h2><span id="cookie-left" class="pill">…</span></div>
-      <p id="cookie-info" class="hint"></p>
-      <div class="controls two">
-        <button id="cookie-auto">Auto-buy: …</button>
-        <button id="cookie-now">Buy &amp; eat one now</button>
+    <div data-panel="overview">
+      <div class="card status">
+        <div class="state"><span id="state" class="pill">…</span></div>
+        <dl>
+          <dt>Where</dt><dd id="where">–</dd>
+          <dt>Account</dt><dd id="account">–</dd>
+          <dt>Purse</dt><dd id="purse">–</dd>
+          <dt>Online for</dt><dd id="online">–</dd>
+          <dt>Next attempt</dt><dd id="next">–</dd>
+          <dt>Failed reconnects</dt><dd id="failures">–</dd>
+          <dt>Last disconnect</dt><dd id="last">–</dd>
+          <dt>Client up</dt><dd id="uptime">–</dd>
+          <dt>Flips</dt><dd id="flip-counts">–</dd>
+          <dt>Menu opens in</dt><dd id="speed">–</dd>
+        </dl>
+      </div>
+
+      <div class="controls">
+        <button data-action="start">Start</button>
+        <button data-action="reconnect">Reconnect</button>
+        <button data-action="stop" class="danger">Stop</button>
+      </div>
+
+      <div class="card">
+        <div class="row"><h2>Coflnet</h2><span id="source" class="pill">…</span></div>
+        <p id="login-needed" class="notice" hidden>
+          Coflnet needs a login for this account. <a id="login-link" target="_blank" rel="noopener noreferrer">Open the Coflnet login</a>
+        </p>
+        <p id="source-msg" class="hint"></p>
+      </div>
+
+      <div class="card">
+        <div class="row"><h2>Booster Cookie</h2><span id="cookie-left" class="pill">…</span></div>
+        <p id="cookie-info" class="hint"></p>
+        <div class="controls two">
+          <button id="cookie-auto">Auto-buy: …</button>
+          <button id="cookie-now">Buy &amp; eat one now</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="row"><h2>Items</h2><span id="profit" class="pill">…</span></div>
-      <p id="items-info" class="hint"></p>
-      <ol id="items"></ol>
+    <div data-panel="items" hidden>
+      <div class="card">
+        <div class="row"><h2>Items</h2><span id="profit" class="pill">…</span></div>
+        <p id="items-info" class="hint"></p>
+        <ol id="items"></ol>
+      </div>
     </div>
 
-    <div class="card">
-      <div class="row"><h2>Buys</h2><span id="buy-avg" class="hint"></span></div>
-      <ol id="buys"></ol>
+    <div data-panel="buys" hidden>
+      <div class="card">
+        <div class="row"><h2>Buys</h2><span id="buy-avg" class="hint"></span></div>
+        <ol id="buys"></ol>
+      </div>
     </div>
 
-    <div class="card">
-      <div class="row"><h2>Flips</h2><span id="source" class="pill">…</span></div>
-      <p id="login-needed" class="notice" hidden>
-        Coflnet needs a login for this account. <a id="login-link" target="_blank" rel="noopener noreferrer">Open the Coflnet login</a>
-      </p>
-      <p class="hint"><span id="seen">0</span> seen · <span id="would-buy">0</span> would buy</p>
-      <ol id="flips"></ol>
+    <div data-panel="flips" hidden>
+      <div class="card">
+        <div class="row"><h2>Flips</h2><span class="hint"><span id="seen">0</span> seen · <span id="would-buy">0</span> buy decisions</span></div>
+        <ol id="flips"></ol>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Log</h2>
-      <ol id="log"></ol>
+    <div data-panel="settings" hidden>
+      <form id="settings" class="card" novalidate>
+        <h2>Buying rules</h2>
+        <div class="grid">
+          <label>Min profit <input data-key="rules.minProfit" data-coins></label>
+          <label>Min profit % <input data-key="rules.minProfitPercent" inputmode="decimal"></label>
+          <label>Max price <input data-key="rules.maxPrice" data-coins></label>
+          <label>Min sales/day <input data-key="rules.minVolume" inputmode="decimal"></label>
+          <label>Live cap per item <input data-key="buying.liveMaxPrice" data-coins></label>
+          <label>Max buys/hour <input data-key="rules.maxBuysPerHour" inputmode="numeric"></label>
+          <label>Max open listings <input data-key="rules.maxOpenListings" inputmode="numeric"></label>
+          <label>Max coins tied up <input data-key="rules.maxCoinsTiedUp" data-coins></label>
+          <label>Daily loss limit <input data-key="rules.dailyLossLimit" data-coins></label>
+          <label>Max flip age (s) <input data-key="buying.maxFlipAgeSeconds" inputmode="numeric"></label>
+        </div>
+        <label class="wide">Never buy names containing (comma separated) <input data-key="rules.blacklistNames" data-list></label>
+        <label class="wide">Never buy item ids (comma separated) <input data-key="rules.blacklistTags" data-list></label>
+
+        <h2>Selling</h2>
+        <div class="grid">
+          <label class="check"><input type="checkbox" data-key="selling.auto"> Claim, list and collect</label>
+          <label>Listing length (h) <select data-key="rules.listingHours"><option>1</option><option>6</option><option>12</option><option>24</option><option>48</option></select></label>
+          <label>Relist after (h) <input data-key="selling.relistAfterHours" inputmode="numeric"></label>
+          <label>Lower per relist % <input data-key="selling.relistStepPercent" inputmode="decimal"></label>
+          <label>Max relists <input data-key="selling.maxRelists" inputmode="numeric"></label>
+          <label>Check every (min) <input data-key="selling.checkMinutes" inputmode="numeric"></label>
+        </div>
+
+        <h2>Booster Cookie</h2>
+        <div class="grid">
+          <label class="check"><input type="checkbox" data-key="cookie.autoBuy"> Auto-buy</label>
+          <label>Buy below (h) <input data-key="cookie.buyBelowHours" inputmode="numeric"></label>
+          <label>Max price <input data-key="cookie.maxPrice" data-coins></label>
+          <label>Max per day <input data-key="cookie.maxPerDay" inputmode="numeric"></label>
+        </div>
+
+        <h2>Discord alerts</h2>
+        <label class="wide">Webhook URL <input id="webhook" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/…"></label>
+        <p id="webhook-state" class="hint"></p>
+        <div class="grid">
+          <label class="check"><input type="checkbox" data-key="alerts.onDisconnect"> Disconnects</label>
+          <label class="check"><input type="checkbox" data-key="alerts.onError"> Errors</label>
+          <label class="check"><input type="checkbox" data-key="alerts.onBuy"> Buys</label>
+          <label class="check"><input type="checkbox" data-key="alerts.onSale"> Sales</label>
+          <label class="check"><input type="checkbox" data-key="alerts.onLossLimit"> Daily loss limit</label>
+          <label class="check"><input type="checkbox" data-key="alerts.onLogin"> Coflnet login</label>
+          <label class="check"><input type="checkbox" data-key="alerts.onCookie"> Cookie problems</label>
+        </div>
+
+        <p id="settings-msg" class="hint" role="status"></p>
+        <div class="controls two">
+          <button type="button" id="settings-reload">Undo changes</button>
+          <button type="submit">Save</button>
+        </div>
+        <button type="button" id="webhook-remove" class="link">Remove webhook</button>
+      </form>
     </div>
 
-    <button id="logout" class="link">Forget token</button>
+    <div data-panel="log" hidden>
+      <div class="card">
+        <h2>Log</h2>
+        <ol id="log"></ol>
+      </div>
+      <button id="logout" class="link">Forget token</button>
+    </div>
   </section>
 </main>
 </body>

@@ -26,6 +26,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -178,6 +179,11 @@ public final class ControlApi {
                     if (method.equals("GET")) send(ex, 200, source());
                     else send(ex, 405, error("method not allowed"));
                 }
+                case "/api/settings" -> {
+                    if (method.equals("GET")) send(ex, 200, Settings.read(config).toString());
+                    else if (method.equals("POST")) saveSettings(ex);
+                    else send(ex, 405, error("method not allowed"));
+                }
                 case "/api/items" -> {
                     if (method.equals("GET")) send(ex, 200, items());
                     else send(ex, 405, error("method not allowed"));
@@ -257,6 +263,29 @@ public final class ControlApi {
             out.add(row);
         }
         return out.toString();
+    }
+
+    private void saveSettings(HttpExchange ex) throws IOException {
+        JsonObject patch;
+        try (InputStream in = ex.getRequestBody()) {
+            patch = JsonParser.parseString(new String(in.readNBytes(16_384), StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (RuntimeException e) {
+            send(ex, 400, error("expected a JSON object"));
+            return;
+        }
+        List<String> errors = Settings.apply(config, patch);
+        if (!errors.isEmpty()) {
+            JsonObject out = new JsonObject();
+            out.add("errors", GSON.toJsonTree(errors));
+            send(ex, 400, out.toString());
+            return;
+        }
+        config.save();
+        if (patch.has("rules")) {
+            flipper.rulesChanged();
+        }
+        EventLog.info("Settings saved: " + String.join(", ", patch.keySet()));
+        send(ex, 200, "{\"ok\":true}");
     }
 
     private String items() {

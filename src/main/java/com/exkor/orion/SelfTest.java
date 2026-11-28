@@ -65,6 +65,14 @@ final class SelfTest {
                     .header("Authorization", "Bearer " + api.token().value()).GET().build(), HttpResponse.BodyHandlers.ofString());
             check("status with token (" + ok.statusCode() + ")", ok.statusCode() == 200 && ok.body().contains("\"state\""));
             log("status " + ok.body());
+            HttpResponse<String> settings = http.send(HttpRequest.newBuilder(URI.create(api.baseUrl() + "/api/settings"))
+                    .header("Authorization", "Bearer " + api.token().value()).GET().build(), HttpResponse.BodyHandlers.ofString());
+            check("settings readable, webhook hidden (" + settings.statusCode() + ")",
+                    settings.statusCode() == 200 && settings.body().contains("\"rules\"") && !settings.body().contains("webhookUrl"));
+            HttpResponse<String> bad = http.send(HttpRequest.newBuilder(URI.create(api.baseUrl() + "/api/settings"))
+                    .header("Authorization", "Bearer " + api.token().value())
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"rules\":{\"maxOpenListings\":999}}")).build(), HttpResponse.BodyHandlers.ofString());
+            check("out-of-range setting refused (" + bad.statusCode() + ")", bad.statusCode() == 400);
             int page = http.send(HttpRequest.newBuilder(URI.create(api.baseUrl() + "/")).GET().build(),
                     HttpResponse.BodyHandlers.discarding()).statusCode();
             check("web app served (" + page + ")", page == 200);

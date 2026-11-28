@@ -317,6 +317,7 @@ public final class Buyer {
         String line = (live ? "Buy " : "Practice ") + flip.itemName() + " " + coins(flip.price()) + ": " + outcome + timing;
         if (outcome.startsWith("bought") || outcome.startsWith("unconfirmed")) {
             EventLog.warn(line);
+            com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.BUY, "🛒 " + line);
         } else {
             EventLog.info(line);
         }

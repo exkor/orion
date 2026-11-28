@@ -1,5 +1,6 @@
 package com.exkor.orion;
 
+import com.exkor.orion.alert.AlertSettings;
 import com.exkor.orion.buy.BuyingSettings;
 import com.exkor.orion.cookie.CookieSettings;
 import com.exkor.orion.flip.Rules;
@@ -36,6 +37,7 @@ public final class OrionConfig {
     public CookieSettings cookie = new CookieSettings();
     public BuyingSettings buying = new BuyingSettings();
     public SellingSettings selling = new SellingSettings();
+    public AlertSettings alerts = new AlertSettings();
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("orion");
@@ -59,6 +61,10 @@ public final class OrionConfig {
                 }
                 if (config.selling == null) {
                     config.selling = new SellingSettings();
+                }
+                if (config.alerts == null || !com.exkor.orion.alert.Alerts.validWebhook(config.alerts.webhookUrl)) {
+                    config.alerts = config.alerts == null ? new AlertSettings() : config.alerts;
+                    config.alerts.webhookUrl = "";
                 }
             }
         } catch (Exception e) {

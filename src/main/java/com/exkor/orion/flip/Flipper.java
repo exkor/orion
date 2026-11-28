@@ -62,6 +62,10 @@ public final class Flipper {
         Decision decision = DecisionEngine.decide(flip, config.rules, exposure, purse, now);
         feed.add(flip, decision);
         if (!decision.buy()) {
+            if (live && decision.reason().equals("daily loss limit reached")) {
+                com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.LOSS_LIMIT,
+                        "🛑 Daily loss limit reached: no more buys today.");
+            }
             return;
         }
         if (!live) {
@@ -92,6 +96,13 @@ public final class Flipper {
                 lastScoreboard = lines;
                 source.updateScoreboard(lines);
             }
+        }
+    }
+
+    /** After the rules changed in the app. */
+    public void rulesChanged() {
+        if (source != null) {
+            source.reconfigure();
         }
     }
 

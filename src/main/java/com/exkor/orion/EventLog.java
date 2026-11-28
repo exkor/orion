@@ -27,6 +27,7 @@ public final class EventLog {
 
     public static void error(String text) {
         add(Level.ERROR, text);
+        com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.ERROR, "⚠ " + text);
     }
 
     private static synchronized void add(Level level, String text) {

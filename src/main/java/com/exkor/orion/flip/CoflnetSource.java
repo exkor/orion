@@ -137,6 +137,14 @@ public final class CoflnetSource implements FlipSource {
         }
     }
 
+    @Override
+    public void reconfigure() {
+        configured = false;
+        if (connected() && loggedIn) {
+            configure();
+        }
+    }
+
     /**
      * Turns Coflnet's flipper on (it is off for new accounts) and lets it pre-filter with Orion's rules, so it does
      * not hide flips Orion would take (its own default asks for 20% profit). Once per connection.
@@ -213,6 +221,7 @@ public final class CoflnetSource implements FlipSource {
         if (link != null && !loggedIn && looksLikeLogin(clean, link)) {
             loginLink = link;
             EventLog.warn("Coflnet login needed: open the link on the status page");
+            com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.LOGIN, "Coflnet needs a login: open the link on the status page.");
         }
         OrionClient.LOG.info("[Coflnet] {}", clean);
     }

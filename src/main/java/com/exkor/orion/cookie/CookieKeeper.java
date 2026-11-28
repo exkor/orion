@@ -296,6 +296,7 @@ public final class CookieKeeper {
     private boolean fail(String reason) {
         last = reason;
         EventLog.warn("Cookie: " + reason + "; trying again in 30 min");
+        com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.COOKIE, "🍪 Booster Cookie: " + reason);
         return false;
     }
 

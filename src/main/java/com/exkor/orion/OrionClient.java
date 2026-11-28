@@ -27,6 +27,8 @@ public final class OrionClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         OrionConfig config = OrionConfig.load();
+        com.exkor.orion.alert.Alerts.init(config.alerts);
+        com.exkor.orion.alert.Alerts.setAccount(net.minecraft.client.Minecraft.getInstance().getUser().getName());
         session = new Session(config);
         Ledger ledger = new Ledger(OrionConfig.dir().resolve("ledger.json"));
         Buyer buyer = new Buyer(config, ledger);

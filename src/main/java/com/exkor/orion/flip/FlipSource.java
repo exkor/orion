@@ -8,6 +8,9 @@ public interface FlipSource {
 
     void stop();
 
+    /** The rules changed: send the source's own filters again. */
+    default void reconfigure() {}
+
     /** The game is closing: release everything, synchronously. */
     default void shutdown() {
         stop();
