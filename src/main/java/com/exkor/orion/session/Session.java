@@ -40,6 +40,7 @@ public final class Session {
     private State state;
     private long nextAttemptAt;
     private long connectStartedAt;
+    private long cancelJoinUntil;
     private long onlineSince;
     private long sessionEndAt;
     private long pauseUntil;
@@ -76,13 +77,13 @@ public final class Session {
     }
 
     public void stop() {
+        leave(Minecraft.getInstance());
         state = State.STOPPED;
-        disconnect(Minecraft.getInstance());
         EventLog.info("Stop: disconnected, waiting for Start");
     }
 
     public void reconnect() {
-        disconnect(Minecraft.getInstance());
+        leave(Minecraft.getInstance());
         backoff.reset();
         state = State.WAITING;
         nextAttemptAt = System.currentTimeMillis() + 3_000L;
@@ -103,6 +104,12 @@ public final class Session {
             return; // singleplayer (dev, self-test)
         }
         long now = System.currentTimeMillis();
+        if (inWorld && now < cancelJoinUntil && (state == State.STOPPED || state == State.PAUSED)) {
+            // A connection that was still in progress when we stopped has come through: leave again.
+            cancelJoinUntil = 0;
+            disconnect(client);
+            return;
+        }
         switch (state) {
             case STOPPED -> { }
             case PAUSED -> {
@@ -206,8 +213,8 @@ public final class Session {
         }
         if (sessionEndAt > 0 && now >= sessionEndAt) {
             pauseUntil = now + jittered(config.pauseMinutes * 60_000L);
+            leave(client);
             state = State.PAUSED;
-            disconnect(client);
             EventLog.info("Session time over, pausing " + (pauseUntil - now) / 60_000L + " min");
         }
     }
@@ -222,8 +229,9 @@ public final class Session {
             return;
         }
         if (joinCommands >= MAX_JOIN_COMMANDS) {
-            disconnect(client);
-            lost(client, now, "could not reach SkyBlock from " + location.describe());
+            String stuckIn = location.describe();
+            leave(client);
+            lost(client, now, "could not reach SkyBlock from " + stuckIn);
             return;
         }
         String command = location.limbo() ? "lobby" : "skyblock";
@@ -240,9 +248,15 @@ public final class Session {
         String lower = reason.toLowerCase(Locale.ROOT);
         if (lower.contains("invalid session") || lower.contains("failed to verify username")
                 || lower.contains("authentication servers")) {
-            // The launcher refreshes the Microsoft login when it starts the game again.
-            EventLog.error("Login expired (" + reason + "); restarting the client");
-            client.stop();
+            if (LoginRestarts.allow(OrionConfig.dir().resolve("login-restarts.txt"), now)) {
+                // The launcher refreshes the Microsoft login when it starts the game again.
+                EventLog.error("Login expired (" + reason + "); restarting the client");
+                client.stop();
+            } else {
+                state = State.STOPPED;
+                EventLog.error("Login keeps failing (" + reason + "). Log in again on the server "
+                        + "(headlessmc login), then press Start");
+            }
             return;
         }
         long wait = backoff.fail();
@@ -255,6 +269,16 @@ public final class Session {
         state = State.WAITING;
         nextAttemptAt = now + wait;
         EventLog.warn("Disconnected: " + reason + ". Reconnecting in " + wait / 1000 + " s");
+    }
+
+    /** Disconnects on purpose (stop, pause, reconnect), also cancelling a connection still in progress. */
+    private void leave(Minecraft client) {
+        if (state == State.CONNECTING) {
+            cancelJoinUntil = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
+        }
+        onlineSince = 0;
+        location = null;
+        disconnect(client);
     }
 
     private static void disconnect(Minecraft client) {

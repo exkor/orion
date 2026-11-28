@@ -18,6 +18,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -37,7 +38,8 @@ public final class ControlApi {
     private final Session session;
     private final ApiToken token;
     private HttpServer server;
-    private InetAddress boundTo;
+    private ExecutorService executor;
+    private volatile InetAddress boundTo;
     private volatile boolean stopped;
 
     public ControlApi(OrionConfig config, Session session, ApiToken token) {
@@ -60,6 +62,7 @@ public final class ControlApi {
         stopped = true;
         if (server != null) {
             server.stop(0);
+            executor.shutdownNow();
             server = null;
             boundTo = null;
         }
@@ -104,13 +107,16 @@ public final class ControlApi {
         }
         try {
             HttpServer next = HttpServer.create(new InetSocketAddress(address, config.apiPort), 0);
-            next.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+            ExecutorService nextExecutor = Executors.newVirtualThreadPerTaskExecutor();
+            next.setExecutor(nextExecutor);
             next.createContext("/", this::handle);
             if (server != null) {
                 server.stop(0);
+                executor.shutdownNow();
             }
             next.start();
             server = next;
+            executor = nextExecutor;
             boundTo = address;
             EventLog.info("Control API on http://" + address.getHostAddress() + ":" + config.apiPort
                     + "/ (token in config/orion/token.txt)");

@@ -42,7 +42,7 @@ public final class OrionConfig {
                 }
             }
         } catch (Exception e) {
-            OrionClient.LOG.warn("config.json unreadable, using defaults", e);
+            EventLog.error("config/orion/config.json is invalid (" + e.getMessage() + "); using defaults until it is fixed");
             return config;
         }
         config.save();

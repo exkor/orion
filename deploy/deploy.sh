@@ -16,7 +16,7 @@ gradle="./gradlew"
 [[ -f ./gradlew.bat && "$(uname -s)" == MINGW* ]] && gradle="./gradlew.bat"
 "${gradle}" build --console=plain -q
 
-jar="$(ls build/libs/orion-*.jar | grep -v -- '-sources' | head -1)"
+jar="$(ls -t build/libs/orion-*.jar | grep -v -- '-sources' | head -1)"
 echo "Uploading ${jar} to ${HOST}"
 scp -q "${jar}" "root@${HOST}:/tmp/orion.jar"
 ssh "root@${HOST}" 'set -e

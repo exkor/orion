@@ -21,20 +21,33 @@ public final class ApiToken {
         if (Files.exists(file)) {
             String existing = Files.readString(file, StandardCharsets.UTF_8).trim();
             if (existing.length() >= 32) {
+                ownerOnly(file);
                 return new ApiToken(existing);
             }
+            Files.delete(file);
         }
         byte[] bytes = new byte[32];
         new SecureRandom().nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Files.createDirectories(file.getParent());
-        Files.writeString(file, token + "\n", StandardCharsets.UTF_8);
         try {
-            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(OWNER_ONLY));
+        } catch (UnsupportedOperationException e) {
+            Files.createFile(file); // Windows
+        }
+        Files.writeString(file, token + "\n", StandardCharsets.UTF_8);
+        return new ApiToken(token);
+    }
+
+    private static final java.util.Set<java.nio.file.attribute.PosixFilePermission> OWNER_ONLY =
+            PosixFilePermissions.fromString("rw-------");
+
+    private static void ownerOnly(Path file) throws IOException {
+        try {
+            Files.setPosixFilePermissions(file, OWNER_ONLY);
         } catch (UnsupportedOperationException ignored) {
             // Windows
         }
-        return new ApiToken(token);
     }
 
     public String value() {

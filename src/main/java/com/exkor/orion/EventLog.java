@@ -12,7 +12,8 @@ public final class EventLog {
 
     private static final int MAX = 300;
     private static final ArrayDeque<Entry> ENTRIES = new ArrayDeque<>();
-    private static long nextId = 1;
+    /** Starts at the clock so ids keep growing across restarts and the app's "after" cursor stays valid. */
+    private static long nextId = System.currentTimeMillis();
 
     private EventLog() {}
 

@@ -1,6 +1,9 @@
 package com.exkor.orion.session;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -23,6 +26,17 @@ class SessionLogicTest {
         assertNull(Location.parse("[NPC] Banker: Hello!"));
         assertNull(Location.parse("{not json}"));
         assertNull(Location.parse("{\"rank\":\"MVP\"}"));
+    }
+
+    @Test
+    void loginRestartsAreCappedPerHour(@TempDir Path dir) {
+        Path file = dir.resolve("orion").resolve("login-restarts.txt");
+        long t = 1_000_000_000L;
+        assertTrue(LoginRestarts.allow(file, t));
+        assertTrue(LoginRestarts.allow(file, t + 60_000));
+        assertTrue(LoginRestarts.allow(file, t + 120_000));
+        assertFalse(LoginRestarts.allow(file, t + 180_000));
+        assertTrue(LoginRestarts.allow(file, t + 61 * 60_000L), "the first restart has left the hour");
     }
 
     @Test

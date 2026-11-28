@@ -76,6 +76,7 @@ function render(s) {
 function addEvents(events) {
   const list = $("log");
   for (const e of events) {
+    if (e.id <= lastEvent) continue;
     const li = document.createElement("li");
     const time = document.createElement("time");
     time.textContent = new Date(e.time).toLocaleTimeString("en-GB");
@@ -89,7 +90,11 @@ function addEvents(events) {
   while (list.children.length > 300) list.lastChild.remove();
 }
 
+let busy = false;
+
 async function refresh() {
+  if (busy) return;
+  busy = true;
   try {
     const [status, events] = await Promise.all([api("/api/status"), api("/api/events?after=" + lastEvent)]);
     render(status);
@@ -98,6 +103,8 @@ async function refresh() {
   } catch (e) {
     if (e.unauthorized) return showLogin("Wrong token");
     pill($("conn"), "bot unreachable", "bad");
+  } finally {
+    busy = false;
   }
 }
 

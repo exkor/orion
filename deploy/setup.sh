@@ -34,10 +34,11 @@ fi
 JAVA_HOME_DIR="/usr/lib/jvm/temurin-25-jdk-$(dpkg --print-architecture)"
 JAVA="${JAVA_HOME_DIR}/bin/java"
 "${JAVA}" -version 2>&1 | head -1
+HMC_PROPS="-Dhmc.files.game=${GAME_DIR} -Dhmc.java.versions=${JAVA_HOME_DIR} -Dhmc.updater.enabled=false -Dhmc.jline.enabled=false"
 
 step "User ${BOT_USER}"
 id -u "${BOT_USER}" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "${BOT_USER}"
-as_bot() { sudo -u "${BOT_USER}" -H "$@"; }
+as_bot() { (cd "${BOT_HOME}" && sudo -u "${BOT_USER}" -H "$@"); }
 
 step "HeadlessMC ${HMC_VERSION}"
 mkdir -p /opt/orion
@@ -54,7 +55,7 @@ EOF
 chown "${BOT_USER}:${BOT_USER}" "${BOT_HOME}/.config/headlessmc/config.properties"
 
 step "Minecraft ${MC_VERSION} + Fabric (download only)"
-as_bot "${JAVA}" -jar "${HMC_JAR}" launch --dry-run fabric "${MC_VERSION}"
+as_bot "${JAVA}" ${HMC_PROPS} -jar "${HMC_JAR}" launch --dry-run fabric "${MC_VERSION}"
 
 step "Fabric API for ${MC_VERSION}"
 api_url="$(curl -fsSL "https://api.modrinth.com/v2/project/fabric-api/version?game_versions=%5B%22${MC_VERSION}%22%5D&loaders=%5B%22fabric%22%5D" \
@@ -95,7 +96,7 @@ StartLimitIntervalSec=0
 [Service]
 User=${BOT_USER}
 WorkingDirectory=${BOT_HOME}
-ExecStart=${JAVA} -Xmx256M -jar ${HMC_JAR} launch --headless --jvm "-Xmx${GAME_HEAP}" fabric ${MC_VERSION}
+ExecStart=${JAVA} -Xmx256M ${HMC_PROPS} -jar ${HMC_JAR} launch --headless --jvm "-Xmx${GAME_HEAP}" fabric ${MC_VERSION}
 Restart=always
 RestartSec=30
 TimeoutStopSec=60
@@ -128,7 +129,7 @@ cat <<EOF
 
 Done. Next:
   1. Log in to the Minecraft account (once; follow the link it prints):
-       sudo -u ${BOT_USER} -H ${JAVA} -jar ${HMC_JAR} login
+       cd ${BOT_HOME} && sudo -u ${BOT_USER} -H ${JAVA} ${HMC_PROPS} -jar ${HMC_JAR} login
   2. From your PC, build and upload the mod:
        deploy/deploy.sh <this server's Tailscale name or IP>
   3. Watch it:
