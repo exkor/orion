@@ -15,6 +15,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Opens a flip's auction and buys it: /viewauction, check item and price, Buy Item Right Now, check the price again,
@@ -34,7 +35,10 @@ public final class Buyer {
     private final AtomicBoolean busy = new AtomicBoolean();
     private final ArrayDeque<Attempt> attempts = new ArrayDeque<>();
     private volatile Session.State state = Session.State.STOPPED;
-    private volatile boolean killed;
+    /** Live mode is never saved: every start is practice, and going live always takes the app's confirmation. */
+    private volatile boolean live;
+    /** Bumped by every mode change and the kill switch; a walk started under another value aborts. */
+    private final AtomicLong epoch = new AtomicLong();
     private volatile long chatAt;
     private volatile AuctionMenu.Outcome chatOutcome = AuctionMenu.Outcome.OTHER;
     private volatile long chatPaid = -1;
@@ -43,6 +47,7 @@ public final class Buyer {
     public Buyer(OrionConfig config, Purchases purchases) {
         this.config = config;
         this.purchases = purchases;
+        config.practiceMode = true;
     }
 
     public void setState(Session.State state) {
@@ -50,30 +55,39 @@ public final class Buyer {
     }
 
     public boolean live() {
-        return !config.practiceMode;
+        return live;
     }
 
-    /** Live buying on (after the app's confirmation). */
-    public void goLive() {
-        killed = false;
+    public long epoch() {
+        return epoch.get();
+    }
+
+    /** The most one live buy may cost. */
+    public long liveCap() {
+        return Math.min(config.rules.maxPrice, config.buying.liveMaxPrice);
+    }
+
+    /** Live buying on (after the app's confirmation). Until the next restart, kill switch or "practice". */
+    public synchronized void goLive() {
+        epoch.incrementAndGet();
+        live = true;
         config.practiceMode = false;
-        config.save();
-        EventLog.warn("LIVE BUYING ON: up to " + DecisionEngine.coins(Math.min(config.rules.maxPrice, config.buying.liveMaxPrice))
-                + " per auction, " + config.rules.maxBuysPerHour + " per hour");
+        EventLog.warn("LIVE BUYING ON: up to " + DecisionEngine.coins(liveCap()) + " per auction, "
+                + config.rules.maxBuysPerHour + " per hour");
     }
 
-    /** Kill switch: back to practice and abort the auction being bought. */
-    public void kill() {
-        killed = true;
+    /** Kill switch: practice mode, and the auction being bought is abandoned at its next step. */
+    public synchronized void kill() {
+        epoch.incrementAndGet();
+        live = false;
         config.practiceMode = true;
-        config.save();
         EventLog.warn("Kill switch: live buying off");
     }
 
-    /** Practice mode again, without aborting a walk in progress. */
-    public void practice() {
+    public synchronized void practice() {
+        epoch.incrementAndGet();
+        live = false;
         config.practiceMode = true;
-        config.save();
         EventLog.info("Practice mode on");
     }
 
@@ -102,30 +116,31 @@ public final class Buyer {
     }
 
     /**
-     * A flip the decision engine wants. Returns null if it will be opened, else why not.
-     * Called with the decision lock held, so the hourly limit sees this buy before the next flip.
+     * A flip the decision engine wants, decided in the mode {@code live} read at {@code decidedEpoch}. Returns null if
+     * it will be opened, else why not. Called with the decision lock held, so the limits see this buy first.
      */
-    public String offer(Flip flip) {
+    public String offer(Flip flip, boolean live, long decidedEpoch) {
         long now = System.currentTimeMillis();
-        boolean live = live();
+        if (decidedEpoch != epoch.get() || live != this.live) {
+            return "mode changed while deciding";
+        }
         if (state != Session.State.SKYBLOCK) {
             return "not on SkyBlock";
         }
         if (now - flip.receivedAt() > config.buying.maxFlipAgeSeconds * 1000L) {
             return "flip too old";
         }
-        if (live && flip.price() > config.buying.liveMaxPrice) {
-            return "above the live cap of " + DecisionEngine.coins(config.buying.liveMaxPrice);
+        if (live && flip.price() > liveCap()) {
+            return "above the live cap of " + DecisionEngine.coins(liveCap());
         }
         if (!busy.compareAndSet(false, true)) {
             return "busy with another auction";
         }
-        killed = false;
-        Thread.ofVirtual().name("orion-buy").start(() -> run(flip, live));
+        Thread.ofVirtual().name("orion-buy").start(() -> run(flip, live, decidedEpoch));
         return null;
     }
 
-    private void run(Flip flip, boolean live) {
+    private void run(Flip flip, boolean live, long startEpoch) {
         long[] t = {-1, -1, -1, -1, -1};
         String outcome;
         if (!MenuLock.tryAcquire("buyer", 300)) {
@@ -133,11 +148,11 @@ public final class Buyer {
             record(flip, live, t, "skipped: menus in use (" + MenuLock.holder() + ")");
             return;
         }
-        ScreenUtil.setAbortCheck(() -> killed || state != Session.State.SKYBLOCK);
+        ScreenUtil.setAbortCheck(() -> epoch.get() != startEpoch || state != Session.State.SKYBLOCK);
         try {
-            outcome = walk(flip, live, t);
+            outcome = epoch.get() != startEpoch ? "aborted: mode changed" : walk(flip, live, t);
         } catch (ScreenUtil.AutomationAborted e) {
-            outcome = killed ? "aborted: kill switch" : "aborted: left SkyBlock";
+            outcome = epoch.get() != startEpoch ? "aborted: kill switch / mode change" : "aborted: left SkyBlock";
         } catch (RuntimeException e) {
             OrionClient.LOG.warn("Buy flow failed", e);
             outcome = "error: " + e;
@@ -201,8 +216,8 @@ public final class Buyer {
         if (!live) {
             return "practice: checks passed at " + coins(shown) + ", not bought";
         }
-        if (shown > config.buying.liveMaxPrice || shown > config.rules.maxPrice) {
-            return "skipped: " + coins(shown) + " is above the cap";
+        if (shown > liveCap()) {
+            return "skipped: " + coins(shown) + " is above the live cap of " + coins(liveCap());
         }
 
         long sentAt = System.currentTimeMillis();
@@ -212,27 +227,33 @@ public final class Buyer {
         }
         t[2] = System.currentTimeMillis() - base;
         int confirm = ScreenUtil.findButton("Confirm");
-        long confirmPrice = confirm >= 0 ? AuctionMenu.price(ScreenUtil.slotLore(confirm)) : -1;
         if (confirm < 0) {
             return "skipped: no Confirm button (" + ScreenUtil.screenDebugInfo() + ")";
         }
-        if (confirmPrice > 0 && confirmPrice > shown) {
+        long confirmPrice = AuctionMenu.price(ScreenUtil.slotLore(confirm));
+        if (confirmPrice <= 0) {
+            confirmPrice = AuctionMenu.price(ScreenUtil.slotLore(ITEM_SLOT));
+        }
+        if (confirmPrice <= 0) {
+            log("no price on Confirm Purchase: " + String.join(" | ", ScreenUtil.slotLore(confirm)));
+            return "skipped: no price on the confirmation";
+        }
+        if (confirmPrice > shown) {
             return "skipped: confirm price " + coins(confirmPrice) + " is above " + coins(shown);
         }
         ScreenUtil.clickSlot(confirm, 0);
         t[3] = System.currentTimeMillis() - base;
         ScreenUtil.waitFor(() -> chatAt >= sentAt && chatOutcome != AuctionMenu.Outcome.OTHER, 4_000);
         t[4] = System.currentTimeMillis() - base;
-        if (chatAt >= sentAt && chatOutcome == AuctionMenu.Outcome.BOUGHT) {
-            long paid = chatPaid > 0 ? chatPaid : shown;
-            purchases.add(new Purchases.Purchase(System.currentTimeMillis(), flip.auctionId(), flip.itemName(),
-                    flip.tag(), paid, flip.target()));
-            return "bought for " + coins(paid);
-        }
         if (chatAt >= sentAt && chatOutcome == AuctionMenu.Outcome.LOST) {
             return "lost: someone else was faster";
         }
-        return "unknown: no purchase message (check the AH)";
+        boolean confirmed = chatAt >= sentAt && chatOutcome == AuctionMenu.Outcome.BOUGHT;
+        long paid = confirmed && chatPaid > 0 ? chatPaid : confirmPrice;
+        // Without a purchase message the coins may still be gone: count it, so the limits stay on the safe side.
+        purchases.add(new Purchases.Purchase(System.currentTimeMillis(), flip.auctionId(), flip.itemName(),
+                flip.tag(), paid, flip.target()));
+        return confirmed ? "bought for " + coins(paid) : "unconfirmed: no purchase message, counted as bought (check the AH)";
     }
 
     /** Clicks Buy (again while the fresh-auction grace period lasts) until Confirm Purchase opens. */
@@ -246,8 +267,13 @@ public final class Buyer {
                 return false;
             }
             int buy = ScreenUtil.findButton(AuctionMenu.BUY_BUTTON);
-            if (buy < 0 || AuctionMenu.unavailable(ScreenUtil.slotLore(buy))) {
+            List<String> lore = buy >= 0 ? ScreenUtil.slotLore(buy) : List.of();
+            if (buy < 0 || AuctionMenu.unavailable(lore)) {
                 return false;
+            }
+            if (AuctionMenu.coolingDown(lore)) {
+                ScreenUtil.sleep(ScreenUtil.jitterAround(150, 30)); // grace period of a fresh auction: wait, don't click
+                continue;
             }
             ScreenUtil.clickSlot(buy, 0);
             ScreenUtil.waitFor(() -> titleContains(AuctionMenu.CONFIRM), ScreenUtil.jitterAround(250, 60));
@@ -285,7 +311,7 @@ public final class Buyer {
         }
         String timing = t[1] >= 0 ? " (menu " + t[1] + " ms" + (t[3] >= 0 ? ", confirm " + t[3] + " ms" : "") + ")" : "";
         String line = (live ? "Buy " : "Practice ") + flip.itemName() + " " + coins(flip.price()) + ": " + outcome + timing;
-        if (outcome.startsWith("bought")) {
+        if (outcome.startsWith("bought") || outcome.startsWith("unconfirmed")) {
             EventLog.warn(line);
         } else {
             EventLog.info(line);

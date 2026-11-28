@@ -9,6 +9,7 @@ import com.google.gson.reflect.TypeToken;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,8 +44,11 @@ public final class Purchases implements Exposure {
     public synchronized void add(Purchase purchase) {
         purchases.add(purchase);
         try {
+            // Write a copy and swap it in: a crash mid-write must never leave a broken file (limits would reset).
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(purchases), StandardCharsets.UTF_8);
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(tmp, GSON.toJson(purchases), StandardCharsets.UTF_8);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
             OrionClient.LOG.error("Could not save purchases.json", e);
         }

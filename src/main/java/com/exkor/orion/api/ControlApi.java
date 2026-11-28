@@ -216,8 +216,8 @@ public final class ControlApi {
             send(ex, 400, error("unknown action"));
             return;
         }
-        if (action.equals("kill")) {
-            run.run(); // at once, not after the client's next tick
+        if (action.equals("kill") || action.equals("live-on") || action.equals("practice")) {
+            run.run(); // mode changes apply at once and in order, never queued behind a tick
         } else {
             Minecraft.getInstance().execute(run);
         }
@@ -253,7 +253,7 @@ public final class ControlApi {
         out.add("attempts", GSON.toJsonTree(buyer.attemptsAfter(after)));
         out.addProperty("live", buyer.live());
         out.addProperty("busy", buyer.busy());
-        out.addProperty("liveMaxPrice", config.buying.liveMaxPrice);
+        out.addProperty("liveMaxPrice", buyer.liveCap());
         out.addProperty("maxBuysPerHour", config.rules.maxBuysPerHour);
         return out.toString();
     }

@@ -84,7 +84,6 @@ code { font-size: 12px; }
 .mode-buttons button { padding: 8px 12px; }
 .mode.live { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); }
 #kill { background: var(--bad); color: #fff; }
-#kill:disabled { background: var(--line); color: var(--muted); }
 
 #buys { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
 #buys li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }

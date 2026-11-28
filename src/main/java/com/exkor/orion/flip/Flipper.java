@@ -56,6 +56,7 @@ public final class Flipper {
     synchronized void onFlip(Flip flip) {
         long now = System.currentTimeMillis();
         long purse = now - ScreenUtil.lastKnownPurseAt() <= PURSE_MAX_AGE_MS ? ScreenUtil.lastKnownPurse() : -1;
+        long epoch = buyer.epoch();
         boolean live = buyer.live();
         Exposure exposure = live ? purchases : practice;
         Decision decision = DecisionEngine.decide(flip, config.rules, exposure, purse, now);
@@ -67,7 +68,7 @@ public final class Flipper {
             practice.recordBuy(now);
             EventLog.info("Would buy " + flip.itemName() + " for " + DecisionEngine.coins(flip.price()) + ": " + decision.reason());
         }
-        String notOpened = buyer.offer(flip);
+        String notOpened = buyer.offer(flip, live, epoch);
         if (notOpened != null) {
             EventLog.info((live ? "Not bought " : "Not opened ") + flip.itemName() + ": " + notOpened);
         }

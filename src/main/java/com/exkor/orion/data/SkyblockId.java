@@ -5,13 +5,16 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** SkyBlock item id of a stack (ExtraAttributes.id). */
 public final class SkyblockId {
     private SkyblockId() {}
 
     /** Ids Hypixel shares between many items; the real item is in other attributes. */
-    public static final java.util.Set<String> GENERIC = java.util.Set.of("PET", "ENCHANTED_BOOK", "RUNE", "UNIQUE_RUNE",
+    public static final Set<String> GENERIC = Set.of("PET", "ENCHANTED_BOOK", "RUNE", "UNIQUE_RUNE",
             "POTION", "ATTRIBUTE_SHARD", "NEW_YEAR_CAKE", "PARTY_HAT_CRAB", "BALLOON_HAT_2024", "ABICASE");
 
     /** The id ("PET_" + type for pets), or null for an empty stack or one without an id. */
@@ -35,9 +38,11 @@ public final class SkyblockId {
 
     /** "type" from the pet's petInfo JSON ({"type":"PRECURSOR_DRONE","tier":"COMMON",...}), or null. */
     static String petType(String petInfo) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"type\"\\s*:\\s*\"([A-Za-z0-9_]+)\"").matcher(petInfo);
+        Matcher m = PET_TYPE.matcher(petInfo);
         return m.find() ? m.group(1).toUpperCase(Locale.ROOT) : null;
     }
+
+    private static final Pattern PET_TYPE = Pattern.compile("\"type\"\\s*:\\s*\"([A-Za-z0-9_]+)\"");
 
     private static CompoundTag extraAttributes(ItemStack stack) {
         var customData = stack.get(DataComponents.CUSTOM_DATA);
