@@ -4,11 +4,14 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Recent bot events for the app's log, also written to the game log. */
+/**
+ * Recent bot events for the app's log, also written to the game log. {@code topic} ("buy", "sale") marks entries the
+ * desktop app notifies about, so it never has to match on wording.
+ */
 public final class EventLog {
     public enum Level { INFO, WARN, ERROR }
 
-    public record Entry(long id, long time, Level level, String text) {}
+    public record Entry(long id, long time, Level level, String text, String topic) {}
 
     private static final int MAX = 300;
     private static final ArrayDeque<Entry> ENTRIES = new ArrayDeque<>();
@@ -18,25 +21,30 @@ public final class EventLog {
     private EventLog() {}
 
     public static void info(String text) {
-        add(Level.INFO, text);
+        add(Level.INFO, text, null);
     }
 
     public static void warn(String text) {
-        add(Level.WARN, text);
+        add(Level.WARN, text, null);
+    }
+
+    /** A warning with a topic for notifications ("buy", "sale"). */
+    public static void warn(String text, String topic) {
+        add(Level.WARN, text, topic);
     }
 
     public static void error(String text) {
-        add(Level.ERROR, text);
+        add(Level.ERROR, text, null);
         com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.ERROR, "⚠ " + text);
     }
 
-    private static synchronized void add(Level level, String text) {
+    private static synchronized void add(Level level, String text, String topic) {
         switch (level) {
             case INFO -> OrionClient.LOG.info(text);
             case WARN -> OrionClient.LOG.warn(text);
             case ERROR -> OrionClient.LOG.error(text);
         }
-        ENTRIES.addLast(new Entry(nextId++, System.currentTimeMillis(), level, text));
+        ENTRIES.addLast(new Entry(nextId++, System.currentTimeMillis(), level, text, topic));
         while (ENTRIES.size() > MAX) {
             ENTRIES.removeFirst();
         }

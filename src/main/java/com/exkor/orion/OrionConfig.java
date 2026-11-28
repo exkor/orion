@@ -75,10 +75,20 @@ public final class OrionConfig {
         return config;
     }
 
+    /** One writer at a time, written as a copy and swapped in: config.json is never half-written. */
     public void save() {
+        synchronized (OrionConfig.class) {
+            saveNow();
+        }
+    }
+
+    private void saveNow() {
         try {
             Files.createDirectories(dir());
-            Files.writeString(dir().resolve("config.json"), GSON.toJson(this), StandardCharsets.UTF_8);
+            Path tmp = dir().resolve("config.json.tmp");
+            Files.writeString(tmp, GSON.toJson(this), StandardCharsets.UTF_8);
+            Files.move(tmp, dir().resolve("config.json"), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (Exception e) {
             OrionClient.LOG.warn("Could not save config.json", e);
         }

@@ -138,7 +138,7 @@ public final class CoflnetSource implements FlipSource {
     }
 
     @Override
-    public void reconfigure() {
+    public synchronized void reconfigure() {
         configured = false;
         if (connected() && loggedIn) {
             configure();
@@ -149,7 +149,7 @@ public final class CoflnetSource implements FlipSource {
      * Turns Coflnet's flipper on (it is off for new accounts) and lets it pre-filter with Orion's rules, so it does
      * not hide flips Orion would take (its own default asks for 20% profit). Once per connection.
      */
-    private void configure() {
+    private synchronized void configure() {
         if (configured || username == null) {
             return;
         }

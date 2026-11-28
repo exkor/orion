@@ -515,7 +515,7 @@ public final class Seller {
             last = "sold " + item.name + " for " + coins(coins);
             String sale = "Sold " + item.name + ", collected " + coins(coins) + (confirmed ? "" : " (estimated)")
                     + " (profit " + (profit == null ? "?" : coins(profit)) + ")";
-            EventLog.warn("Seller: " + sale);
+            EventLog.warn("Seller: " + sale, "sale");
             com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.SALE, "💰 " + sale);
         } else {
             boolean back = ScreenUtil.waitFor(() -> ScreenUtil.inventoryCount(item.tag) > before, 5_000);

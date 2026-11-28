@@ -87,6 +87,8 @@ public final class Settings {
                     }
                 } catch (IllegalArgumentException ex) {
                     errors.add(key + ": " + ex.getMessage());
+                } catch (RuntimeException ex) {
+                    errors.add(key + ": has the wrong type");
                 }
             }
         }
@@ -105,6 +107,9 @@ public final class Settings {
             return json.getAsBoolean();
         }
         if (type == String.class) {
+            if (!json.isJsonNull() && !(json.isJsonPrimitive() && json.getAsJsonPrimitive().isString())) {
+                throw new IllegalArgumentException("must be text");
+            }
             String s = json.isJsonNull() ? "" : json.getAsString().trim();
             if (key.equals("alerts.webhookUrl") && !Alerts.validWebhook(s)) {
                 throw new IllegalArgumentException("must be a https://discord.com/api/webhooks/... URL (or empty)");
@@ -117,6 +122,9 @@ public final class Settings {
             }
             List<String> list = new ArrayList<>();
             for (JsonElement item : (JsonArray) json) {
+                if (!item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
+                    throw new IllegalArgumentException("entries must be text");
+                }
                 String s = item.getAsString().trim();
                 if (s.isEmpty() || s.length() > 64) {
                     throw new IllegalArgumentException("entries must be 1-64 characters");
@@ -125,11 +133,12 @@ public final class Settings {
             }
             return list;
         }
-        double n;
-        try {
-            n = json.getAsDouble();
-        } catch (RuntimeException e) {
+        if (!json.isJsonPrimitive() || !json.getAsJsonPrimitive().isNumber()) {
             throw new IllegalArgumentException("must be a number");
+        }
+        double n = json.getAsDouble();
+        if ((type == int.class || type == long.class) && n != Math.rint(n)) {
+            throw new IllegalArgumentException("must be a whole number");
         }
         Range range = RANGES.get(key);
         if (range == null || Double.isNaN(n) || n < range.min() || n > range.max()) {

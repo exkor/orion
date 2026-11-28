@@ -297,6 +297,7 @@ async function refresh() {
 function showApp() {
   $("login").hidden = true;
   $("app").hidden = false;
+  if (!document.querySelector('[data-panel="settings"]').hidden) loadSettings();
   refresh();
   clearInterval(timer);
   timer = setInterval(refresh, 2000);
@@ -351,7 +352,7 @@ function showTab(name) {
   for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("active", b.dataset.tab === name);
   for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
   try { localStorage.setItem(TAB_KEY, name); } catch { /* private mode */ }
-  if (name === "settings") loadSettings();
+  if (name === "settings" && token && !$("app").hidden) loadSettings();
 }
 
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => showTab(b.dataset.tab));
@@ -413,7 +414,7 @@ function changes() {
     if (input.type === "checkbox") v = input.checked;
     else if (input.hasAttribute("data-list")) v = input.value.split(",").map((x) => x.trim()).filter(Boolean);
     else if (input.hasAttribute("data-coins")) v = parseCoins(input.value);
-    else v = Number(input.value);
+    else v = input.value.trim() === "" ? NaN : Number(input.value); // an empty field is not 0
     const bad = typeof v === "number" && !Number.isFinite(v);
     input.classList.toggle("bad", bad);
     if (bad) { ok = false; continue; }

@@ -28,6 +28,7 @@ public final class Flipper {
     private final FlipSource source;
     private int ticks;
     private List<String> lastScoreboard = List.of();
+    private java.time.LocalDate lossAlertDay;
 
     public Flipper(OrionConfig config, Path dataDir, Buyer buyer, Ledger purchases) {
         this.config = config;
@@ -62,7 +63,10 @@ public final class Flipper {
         Decision decision = DecisionEngine.decide(flip, config.rules, exposure, purse, now);
         feed.add(flip, decision);
         if (!decision.buy()) {
-            if (live && decision.reason().equals("daily loss limit reached")) {
+            java.time.LocalDate today = java.time.LocalDate.now();
+            if (live && decision.reason().equals("daily loss limit reached") && !today.equals(lossAlertDay)) {
+                lossAlertDay = today; // once a day, not on every flip
+                EventLog.warn("Daily loss limit reached: no more buys today");
                 com.exkor.orion.alert.Alerts.send(com.exkor.orion.alert.Alerts.Topic.LOSS_LIMIT,
                         "🛑 Daily loss limit reached: no more buys today.");
             }
