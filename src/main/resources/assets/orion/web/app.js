@@ -140,6 +140,56 @@ function addFlips(flips) {
   while (list.children.length > 200) list.lastChild.remove();
 }
 
+let lastBuy = 0;
+let live = false;
+const confirmTimes = [];
+
+function renderMode(b) {
+  live = b.live;
+  pill($("mode-pill"), b.live ? "LIVE" : "Practice", b.live ? "bad" : "good");
+  $("mode-info").textContent = b.live
+    ? `buys up to ${short(b.liveMaxPrice)} each, ${b.maxBuysPerHour}/hour`
+    : "opens auctions and checks them, never buys";
+  $("mode-bar").classList.toggle("live", b.live);
+  $("mode-toggle").textContent = b.live ? "Back to practice" : "Go live";
+}
+
+function addBuys(attempts) {
+  const list = $("buys");
+  for (const a of attempts) {
+    if (a.id <= lastBuy) continue;
+    const li = el("li");
+    const top = el("div", "top");
+    top.append(el("span", "what", (a.live ? "" : "[practice] ") + a.item + " · " + short(a.price)));
+    const kind = a.outcome.startsWith("bought") ? "bought" : a.outcome.startsWith("lost") || a.outcome.startsWith("too late") ? "lost"
+      : a.outcome.startsWith("practice") ? "" : "failed";
+    top.append(el("span", kind, a.outcome));
+    const steps = [["cmd", a.command], ["menu", a.view], ["buy", a.buy], ["confirm", a.confirm], ["result", a.result]]
+      .filter(([, ms]) => ms >= 0).map(([n, ms]) => `${n} ${ms} ms`).join(" · ");
+    li.append(top, el("div", "times", new Date(a.time).toLocaleTimeString("en-GB") + (steps ? " · " + steps : "")));
+    list.prepend(li);
+    lastBuy = Math.max(lastBuy, a.id);
+    if (a.view >= 0) {
+      confirmTimes.push(a.view - a.command);
+      if (confirmTimes.length > 50) confirmTimes.shift();
+    }
+  }
+  while (list.children.length > 100) list.lastChild.remove();
+  if (confirmTimes.length) {
+    const avg = Math.round(confirmTimes.reduce((s, x) => s + x, 0) / confirmTimes.length);
+    $("buy-avg").textContent = `menu opens in ~${avg} ms`;
+  }
+}
+
+$("mode-toggle").addEventListener("click", () => {
+  if (live) return control("practice");
+  if (!confirm("Turn on LIVE buying? The bot will spend real coins on auctions.")) return;
+  if (!confirm("Sure? Use the kill switch to stop at once.")) return;
+  control("live-on");
+});
+
+$("kill").addEventListener("click", () => control("kill"));
+
 let cookieAuto = false;
 
 function renderCookie(c) {
@@ -180,11 +230,13 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    const [status, events, source, flips, cookie] = await Promise.all([
+    const [status, events, source, flips, cookie, buys] = await Promise.all([
       api("/api/status"), api("/api/events?after=" + lastEvent), api("/api/source"), api("/api/flips?after=" + lastFlip),
-      api("/api/cookie"),
+      api("/api/cookie"), api("/api/buys?after=" + lastBuy),
     ]);
     render(status);
+    renderMode(buys);
+    addBuys(buys.attempts);
     renderCookie(cookie);
     addEvents(events);
     renderSource(source);
@@ -220,6 +272,8 @@ $("login-form").addEventListener("submit", (e) => {
   store(token);
   lastEvent = 0;
   lastFlip = 0;
+  lastBuy = 0;
+  $("buys").replaceChildren();
   $("log").replaceChildren();
   $("flips").replaceChildren();
   showApp();

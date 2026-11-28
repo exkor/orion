@@ -1,5 +1,6 @@
 package com.exkor.orion;
 
+import com.exkor.orion.buy.BuyingSettings;
 import com.exkor.orion.cookie.CookieSettings;
 import com.exkor.orion.flip.Rules;
 import com.google.gson.Gson;
@@ -32,6 +33,7 @@ public final class OrionConfig {
     public boolean coflnetEnabled = true;
     public Rules rules = new Rules();
     public CookieSettings cookie = new CookieSettings();
+    public BuyingSettings buying = new BuyingSettings();
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("orion");
@@ -49,6 +51,9 @@ public final class OrionConfig {
                 config.rules = config.rules == null ? new Rules() : config.rules.normalized();
                 if (config.cookie == null) {
                     config.cookie = new CookieSettings();
+                }
+                if (config.buying == null) {
+                    config.buying = new BuyingSettings();
                 }
             }
         } catch (Exception e) {

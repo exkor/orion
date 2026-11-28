@@ -2,6 +2,8 @@ package com.exkor.orion.flip;
 
 import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionConfig;
+import com.exkor.orion.buy.Buyer;
+import com.exkor.orion.buy.Purchases;
 import com.exkor.orion.session.Session;
 import com.exkor.orion.ui.ScreenUtil;
 import net.minecraft.client.Minecraft;
@@ -10,8 +12,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Receives flips, decides on each and keeps the feed. The source runs only while the bot is on SkyBlock.
- * Nothing is bought yet (phase 3): a "buy" decision is only recorded.
+ * Receives flips, decides on each, keeps the feed and hands "buy" decisions to the {@link Buyer} (which only walks
+ * the menus in practice mode). The source runs only while the bot is on SkyBlock.
  */
 public final class Flipper {
     private static final int SCOREBOARD_TICKS = 20 * 60;
@@ -20,13 +22,17 @@ public final class Flipper {
 
     private final OrionConfig config;
     private final FlipFeed feed = new FlipFeed();
-    private final PracticeExposure exposure = new PracticeExposure();
+    private final PracticeExposure practice = new PracticeExposure();
+    private final Purchases purchases;
+    private final Buyer buyer;
     private final FlipSource source;
     private int ticks;
     private List<String> lastScoreboard = List.of();
 
-    public Flipper(OrionConfig config, Path dataDir) {
+    public Flipper(OrionConfig config, Path dataDir, Buyer buyer, Purchases purchases) {
         this.config = config;
+        this.buyer = buyer;
+        this.purchases = purchases;
         FlipSource created = null;
         if (config.coflnetEnabled) {
             try {
@@ -50,11 +56,20 @@ public final class Flipper {
     synchronized void onFlip(Flip flip) {
         long now = System.currentTimeMillis();
         long purse = now - ScreenUtil.lastKnownPurseAt() <= PURSE_MAX_AGE_MS ? ScreenUtil.lastKnownPurse() : -1;
+        boolean live = buyer.live();
+        Exposure exposure = live ? purchases : practice;
         Decision decision = DecisionEngine.decide(flip, config.rules, exposure, purse, now);
         feed.add(flip, decision);
-        if (decision.buy()) {
-            exposure.recordBuy(now);
+        if (!decision.buy()) {
+            return;
+        }
+        if (!live) {
+            practice.recordBuy(now);
             EventLog.info("Would buy " + flip.itemName() + " for " + DecisionEngine.coins(flip.price()) + ": " + decision.reason());
+        }
+        String notOpened = buyer.offer(flip);
+        if (notOpened != null) {
+            EventLog.info((live ? "Not bought " : "Not opened ") + flip.itemName() + ": " + notOpened);
         }
     }
 

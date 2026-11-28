@@ -25,6 +25,14 @@
   </section>
 
   <section id="app" hidden>
+    <div id="mode-bar" class="card mode">
+      <div><span id="mode-pill" class="pill">…</span> <span id="mode-info" class="hint"></span></div>
+      <div class="mode-buttons">
+        <button id="mode-toggle">Go live</button>
+        <button id="kill" class="danger">Kill switch</button>
+      </div>
+    </div>
+
     <div class="card status">
       <div class="state"><span id="state" class="pill">…</span><span id="mode" class="pill muted"></span></div>
       <dl>
@@ -52,6 +60,11 @@
         <button id="cookie-auto">Auto-buy: …</button>
         <button id="cookie-now">Buy &amp; eat one now</button>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><h2>Buys</h2><span id="buy-avg" class="hint"></span></div>
+      <ol id="buys"></ol>
     </div>
 
     <div class="card">

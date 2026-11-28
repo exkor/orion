@@ -3,6 +3,7 @@ package com.exkor.orion.api;
 import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionClient;
 import com.exkor.orion.OrionConfig;
+import com.exkor.orion.buy.Buyer;
 import com.exkor.orion.cookie.CookieBuff;
 import com.exkor.orion.cookie.CookieKeeper;
 import com.exkor.orion.flip.FlipFeed;
@@ -43,6 +44,7 @@ public final class ControlApi {
     private final OrionConfig config;
     private final Session session;
     private final Flipper flipper;
+    private final Buyer buyer;
     private final CookieKeeper cookie;
     private final ApiToken token;
     private HttpServer server;
@@ -50,10 +52,11 @@ public final class ControlApi {
     private volatile InetAddress boundTo;
     private volatile boolean stopped;
 
-    public ControlApi(OrionConfig config, Session session, Flipper flipper, CookieKeeper cookie, ApiToken token) {
+    public ControlApi(OrionConfig config, Session session, Flipper flipper, Buyer buyer, CookieKeeper cookie, ApiToken token) {
         this.config = config;
         this.session = session;
         this.flipper = flipper;
+        this.buyer = buyer;
         this.cookie = cookie;
         this.token = token;
     }
@@ -168,6 +171,10 @@ public final class ControlApi {
                     if (method.equals("GET")) send(ex, 200, source());
                     else send(ex, 405, error("method not allowed"));
                 }
+                case "/api/buys" -> {
+                    if (method.equals("GET")) send(ex, 200, buys(afterParam(ex)));
+                    else send(ex, 405, error("method not allowed"));
+                }
                 case "/api/cookie" -> {
                     if (method.equals("GET")) send(ex, 200, cookieStatus());
                     else send(ex, 405, error("method not allowed"));
@@ -197,6 +204,9 @@ public final class ControlApi {
             case "start" -> session::start;
             case "stop" -> session::stop;
             case "reconnect" -> session::reconnect;
+            case "live-on" -> buyer::goLive;
+            case "practice" -> buyer::practice;
+            case "kill" -> buyer::kill;
             case "cookie-now" -> cookie::buyNow;
             case "cookie-auto-on" -> () -> cookie.setAutoBuy(true);
             case "cookie-auto-off" -> () -> cookie.setAutoBuy(false);
@@ -206,7 +216,11 @@ public final class ControlApi {
             send(ex, 400, error("unknown action"));
             return;
         }
-        Minecraft.getInstance().execute(run);
+        if (action.equals("kill")) {
+            run.run(); // at once, not after the client's next tick
+        } else {
+            Minecraft.getInstance().execute(run);
+        }
         send(ex, 200, "{\"ok\":true}");
     }
 
@@ -231,6 +245,16 @@ public final class ControlApi {
             }
             out.add(row);
         }
+        return out.toString();
+    }
+
+    private String buys(long after) {
+        JsonObject out = new JsonObject();
+        out.add("attempts", GSON.toJsonTree(buyer.attemptsAfter(after)));
+        out.addProperty("live", buyer.live());
+        out.addProperty("busy", buyer.busy());
+        out.addProperty("liveMaxPrice", config.buying.liveMaxPrice);
+        out.addProperty("maxBuysPerHour", config.rules.maxBuysPerHour);
         return out.toString();
     }
 

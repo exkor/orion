@@ -78,6 +78,25 @@ code { font-size: 12px; }
 #flips li.buy .why { color: var(--good); font-weight: 600; }
 #flips .raw { color: var(--muted); font: 12px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; margin-top: 2px; }
 
+.mode { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mode .hint { margin: 0; }
+.mode-buttons { display: flex; gap: 8px; }
+.mode-buttons button { padding: 8px 12px; }
+.mode.live { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); }
+#kill { background: var(--bad); color: #fff; }
+#kill:disabled { background: var(--line); color: var(--muted); }
+
+#buys { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+#buys li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+#buys li:last-child { border-bottom: 0; }
+#buys .top { display: flex; justify-content: space-between; gap: 8px; }
+#buys .what { font-weight: 600; overflow-wrap: anywhere; }
+#buys .times { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#buys .bought { color: var(--good); font-weight: 600; }
+#buys .lost { color: var(--warn); }
+#buys .failed { color: var(--bad); }
+#buys:empty::after { content: "No auctions opened yet."; color: var(--muted); font-size: 13px; }
+
 #log { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
 #log li { display: flex; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 #log li:last-child { border-bottom: 0; }

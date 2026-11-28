@@ -2,6 +2,8 @@ package com.exkor.orion;
 
 import com.exkor.orion.api.ApiToken;
 import com.exkor.orion.api.ControlApi;
+import com.exkor.orion.buy.Buyer;
+import com.exkor.orion.buy.Purchases;
 import com.exkor.orion.cookie.CookieKeeper;
 import com.exkor.orion.data.NeuRepo;
 import com.exkor.orion.flip.Flipper;
@@ -25,10 +27,12 @@ public final class OrionClient implements ClientModInitializer {
     public void onInitializeClient() {
         OrionConfig config = OrionConfig.load();
         session = new Session(config);
-        flipper = new Flipper(config, OrionConfig.dir().resolve("coflnet"));
+        Purchases purchases = new Purchases(OrionConfig.dir().resolve("purchases.json"));
+        Buyer buyer = new Buyer(config, purchases);
+        flipper = new Flipper(config, OrionConfig.dir().resolve("coflnet"), buyer, purchases);
         CookieKeeper cookie = new CookieKeeper(config);
         try {
-            api = new ControlApi(config, session, flipper, cookie, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
+            api = new ControlApi(config, session, flipper, buyer, cookie, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
             api.start();
         } catch (Exception e) {
             EventLog.error("Control API disabled: " + e);
@@ -41,8 +45,10 @@ public final class OrionClient implements ClientModInitializer {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             session.tick(client);
-            flipper.tick(client, session.status().state());
-            cookie.tick(session.status().state());
+            Session.State state = session.status().state();
+            buyer.setState(state);
+            flipper.tick(client, state);
+            cookie.tick(state);
             SelfTest.onTick(client);
         });
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
@@ -50,7 +56,9 @@ public final class OrionClient implements ClientModInitializer {
                 return true;
             }
             String text = message.getString();
-            cookie.onChat(text.replaceAll("§.", ""));
+            String plain = text.replaceAll("§.", "").trim();
+            cookie.onChat(plain);
+            buyer.onChat(plain);
             return session.onChat(text);
         });
         Thread.startVirtualThread(NeuRepo::ensure);

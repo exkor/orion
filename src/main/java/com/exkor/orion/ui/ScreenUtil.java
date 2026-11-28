@@ -437,6 +437,17 @@ public final class ScreenUtil {
         return lines == null ? List.of() : lines;
     }
 
+    /** SkyBlock id of the item in a menu slot, or null. */
+    public static String slotSkyblockId(int slot) {
+        return sync(() -> {
+            if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> container)
+                    || slot < 0 || slot >= containerSize(container)) {
+                return null;
+            }
+            return com.exkor.orion.data.SkyblockId.of(itemAt(container, slot));
+        });
+    }
+
     /** Polls {@code condition} until true or the timeout; true if it became true. */
     public static boolean waitFor(BooleanSupplier condition, long timeoutMs) {
         long deadline = System.currentTimeMillis() + timeoutMs;

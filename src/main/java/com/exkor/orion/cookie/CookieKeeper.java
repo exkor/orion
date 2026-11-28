@@ -4,6 +4,7 @@ import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionConfig;
 import com.exkor.orion.flip.FlipParser;
 import com.exkor.orion.session.Session;
+import com.exkor.orion.ui.MenuLock;
 import com.exkor.orion.ui.ScreenUtil;
 import com.exkor.orion.ui.TabList;
 import net.minecraft.client.Minecraft;
@@ -108,6 +109,11 @@ public final class CookieKeeper {
         nextTryAt = now + RETRY_MS;
         EventLog.info("Cookie: getting one (" + why + ")");
         Thread.ofVirtual().name("orion-cookie").start(() -> {
+            if (!MenuLock.tryAcquire("cookie", 60_000)) {
+                fail("menus stayed busy (" + MenuLock.holder() + ")");
+                busy.set(false);
+                return;
+            }
             ScreenUtil.setAbortCheck(() -> state != Session.State.SKYBLOCK);
             try {
                 run();
@@ -119,6 +125,7 @@ public final class CookieKeeper {
             } finally {
                 ScreenUtil.setAbortCheck(null);
                 ScreenUtil.closeAndWait(2_000);
+                MenuLock.release();
                 busy.set(false);
             }
         });
