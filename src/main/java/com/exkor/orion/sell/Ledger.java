@@ -22,7 +22,8 @@ import java.util.function.Predicate;
  * collected items with a known cost. Also the live exposure for the decision engine.
  */
 public final class Ledger implements Exposure {
-    public enum State { BOUGHT, CLAIMED, LISTED, COLLECTED }
+    /** GONE: not found any more (never won, or handled by hand); kept for the record, not counted as tied up. */
+    public enum State { BOUGHT, CLAIMED, LISTED, COLLECTED, GONE }
 
     public static final class Item {
         public String auctionId;
@@ -40,9 +41,11 @@ public final class Ledger implements Exposure {
         public long collected;
         public long collectedAt;
         public String note = "";
+        /** Failed seller attempts in a row; reset on success. */
+        public int failures;
 
         public boolean done() {
-            return state == State.COLLECTED;
+            return state == State.COLLECTED || state == State.GONE;
         }
 
         /** Coins collected minus cost and fees; only for collected items with a known cost. */

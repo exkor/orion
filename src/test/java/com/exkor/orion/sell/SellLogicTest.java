@@ -90,6 +90,16 @@ class SellLogicTest {
     }
 
     @Test
+    void goneItemsAreNotTiedUp(@TempDir Path dir) {
+        Ledger ledger = new Ledger(dir.resolve("ledger.json"));
+        Ledger.Item lost = ledger.bought("a", "X", "X", 5_000_000, 6_000_000, NOW);
+        assertEquals(5_000_000, ledger.coinsTiedUp());
+        ledger.update(lost, i -> i.state = Ledger.State.GONE);
+        assertEquals(0, ledger.coinsTiedUp());
+        assertNull(lost.profit(), "no profit or loss booked for a gone item");
+    }
+
+    @Test
     void importsPhase3Purchases(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("purchases.json"), "[{\"time\":" + NOW + ",\"auctionId\":\"x\",\"item\":\"[Lvl 1] Ghoul\","
                 + "\"tag\":\"PET_GHOUL\",\"price\":2000000,\"target\":3360000}]");

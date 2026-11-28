@@ -40,3 +40,6 @@ __pycache__/
 
 # local notes
 orion-plan.md
+
+# test runs
+logs/

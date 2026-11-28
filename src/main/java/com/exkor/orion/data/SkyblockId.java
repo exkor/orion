@@ -33,6 +33,17 @@ public final class SkyblockId {
                 return "PET_" + type;
             }
         }
+        if (id.equals("ENCHANTED_BOOK")) {
+            // One enchantment: Coflnet's id is ENCHANTMENT_<NAME>_<LEVEL>.
+            CompoundTag enchants = extra.getCompound("enchantments").orElse(null);
+            if (enchants != null && enchants.keySet().size() == 1) {
+                String name = enchants.keySet().iterator().next();
+                int level = enchants.getInt(name).orElse(0);
+                if (level > 0) {
+                    return "ENCHANTMENT_" + name.toUpperCase(Locale.ROOT) + "_" + level;
+                }
+            }
+        }
         return id.toUpperCase(Locale.ROOT);
     }
 

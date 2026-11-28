@@ -13,22 +13,31 @@ import com.exkor.orion.ui.ScreenUtil;
 import com.exkor.orion.ui.SignInput;
 import net.minecraft.client.Minecraft;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Turns bought items into coins: claims them from "View Bids", lists them as BIN, collects sold auctions and takes
  * back stale or expired ones to relist lower. Only touches auctions that are in the ledger. Runs one short job at a
- * time while the bot is idle and gives the menus to the buyer at once when it needs them.
+ * time while the bot is idle and gives the menus to the buyer when it needs them, except right after an irreversible
+ * click, until the ledger has recorded it.
  */
 public final class Seller {
     private static final int CREATE_ITEM_SLOT = 13;
     private static final long ITEM_RETRY_MS = 10 * 60_000L;
     private static final long JOB_GAP_MS = 8_000L;
+    /** A bought item missing from "Your Bids" this many times in a row is marked GONE. */
+    private static final int MAX_MISSING = 3;
+    private static final Pattern NUMBER = Pattern.compile("([\\d,]+)");
+
+    private record Chat(SellChat.Line line, long at) {}
 
     private final OrionConfig config;
     private final Ledger ledger;
@@ -36,11 +45,10 @@ public final class Seller {
     private final Map<String, Long> retryAt = new HashMap<>();
     private volatile Session.State state = Session.State.STOPPED;
     private volatile BooleanSupplier buyerBusy = () -> false;
-    private volatile SellChat.Line lastChat = new SellChat.Line(SellChat.Kind.OTHER, 0, null);
-    private volatile long lastChatAt;
+    private volatile Chat chat = new Chat(new SellChat.Line(SellChat.Kind.OTHER, 0, null), 0);
     private volatile String last = "";
     private long nextJobAt;
-    private long nextCheckAt;
+    private volatile long nextCheckAt;
     private int ticks;
 
     public Seller(OrionConfig config, Ledger ledger) {
@@ -64,8 +72,7 @@ public final class Seller {
     public void onChat(String plain) {
         SellChat.Line line = SellChat.classify(plain);
         if (line.kind() != SellChat.Kind.OTHER) {
-            lastChat = line;
-            lastChatAt = System.currentTimeMillis();
+            chat = new Chat(line, System.currentTimeMillis());
         }
     }
 
@@ -90,7 +97,7 @@ public final class Seller {
                 busy.set(false);
                 return;
             }
-            ScreenUtil.setAbortCheck(() -> MenuLock.buyerWaiting() || state() != Session.State.SKYBLOCK);
+            ScreenUtil.setAbortCheck(this::shouldYield);
             try {
                 job.run();
             } catch (ScreenUtil.AutomationAborted e) {
@@ -101,15 +108,15 @@ public final class Seller {
             } finally {
                 ScreenUtil.setAbortCheck(null);
                 SignInput.clear();
-                ScreenUtil.closeAndWait(2_000);
+                ScreenUtil.closeAndWait(1_000);
                 MenuLock.release();
                 busy.set(false);
             }
         });
     }
 
-    private Session.State state() {
-        return state;
+    private boolean shouldYield() {
+        return MenuLock.buyerWaiting() || state != Session.State.SKYBLOCK;
     }
 
     private Runnable nextJob(long now) {
@@ -140,15 +147,33 @@ public final class Seller {
         synchronized (retryAt) {
             retryAt.put(item.auctionId, System.currentTimeMillis() + ITEM_RETRY_MS);
         }
+        ledger.update(item, i -> i.failures++);
         last = item.name + ": " + why;
         EventLog.warn("Seller: " + item.name + ": " + why + "; trying again in 10 min");
+    }
+
+    private void done(Ledger.Item item, java.util.function.Consumer<Ledger.Item> change) {
+        ledger.update(item, i -> {
+            change.accept(i);
+            i.failures = 0;
+        });
+    }
+
+    /**
+     * Clicks a button whose effect cannot be undone (confirm a listing, collect, cancel). From here on the job is not
+     * interrupted for the buyer, so the ledger always records what happened.
+     */
+    private static void commitClick(int slot) {
+        ScreenUtil.checkAbort();
+        ScreenUtil.setAbortCheck(null);
+        ScreenUtil.clickSlot(slot, 0);
     }
 
     // ---- claim a bought item ----
 
     private void claim(Ledger.Item item) {
         if (item.tag == null) {
-            later(item, "no item id known, claim and list it by hand");
+            gone(item, "no item id known; claim and list it by hand");
             return;
         }
         if (ScreenUtil.freeInventorySlots() < 1) {
@@ -172,19 +197,17 @@ public final class Seller {
         ScreenUtil.waitFor(() -> !ScreenUtil.slots().isEmpty(), 1_500);
         ScreenUtil.SlotInfo entry = null;
         for (ScreenUtil.SlotInfo s : ScreenUtil.slots()) {
-            if (matches(s, item) && !s.loreContains("ends in")) {
+            if (item.tag.equalsIgnoreCase(String.valueOf(s.id())) && !s.loreContains("ends in")) {
                 entry = s;
                 break;
             }
         }
         if (entry == null) {
-            if (ScreenUtil.inventorySlotOf(item.tag) >= 0) {
-                // Not waiting in the bids any more and one is in the inventory: claimed by hand.
-                ledger.update(item, i -> i.state = Ledger.State.CLAIMED);
-                EventLog.info("Seller: " + item.name + " is already in the inventory");
-                return;
+            if (item.failures + 1 >= MAX_MISSING) {
+                gone(item, "not in 'Your Bids' " + MAX_MISSING + " times (never won, or claimed by hand)");
+            } else {
+                later(item, "not in 'Your Bids' (" + ScreenUtil.containerSignature() + ")");
             }
-            later(item, "not in 'Your Bids' (" + ScreenUtil.containerSignature() + ")");
             return;
         }
         ScreenUtil.clickSlot(entry.index(), 0);
@@ -192,20 +215,26 @@ public final class Seller {
             later(item, "no 'Collect Auction' (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
+        int before = ScreenUtil.inventoryCount(item.tag);
         long clickedAt = System.currentTimeMillis();
-        ScreenUtil.clickSlot(button("Collect Auction"), 0);
-        boolean got = ScreenUtil.waitFor(() -> ScreenUtil.inventorySlotOf(item.tag) >= 0, 5_000);
-        if (!got && chatSince(clickedAt, SellChat.Kind.CLAIM_COOLDOWN)) {
-            later(item, "claiming is on cooldown");
+        commitClick(button("Collect Auction"));
+        if (!ScreenUtil.waitFor(() -> ScreenUtil.inventoryCount(item.tag) > before, 5_000)) {
+            later(item, chatSince(clickedAt, SellChat.Kind.CLAIM_COOLDOWN) ? "claiming is on cooldown"
+                    : "claim clicked, but no new one in the inventory");
             return;
         }
-        if (!got) {
-            later(item, "claimed, but it is not in the inventory");
-            return;
-        }
-        ledger.update(item, i -> i.state = Ledger.State.CLAIMED);
+        done(item, i -> i.state = Ledger.State.CLAIMED);
         last = "claimed " + item.name;
         EventLog.info("Seller: claimed " + item.name);
+    }
+
+    private void gone(Ledger.Item item, String why) {
+        done(item, i -> {
+            i.state = Ledger.State.GONE;
+            i.note = why;
+        });
+        last = item.name + ": " + why;
+        EventLog.warn("Seller: " + item.name + " marked gone: " + why);
     }
 
     // ---- list as BIN ----
@@ -239,7 +268,7 @@ public final class Seller {
             return;
         }
         if (!setPrice(price)) {
-            later(item, "could not set the price to " + coins(price));
+            later(item, "could not set the price to " + coins(price) + " (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
         if (!item.tag.equalsIgnoreCase(String.valueOf(ScreenUtil.slotSkyblockId(CREATE_ITEM_SLOT)))) {
@@ -261,22 +290,26 @@ public final class Seller {
             later(item, "no 'Confirm' (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
+        int inInventory = ScreenUtil.inventoryCount(item.tag); // this copy is in the auction slot, not counted
         long clickedAt = System.currentTimeMillis();
-        ScreenUtil.clickSlot(confirm, 0);
-        if (!ScreenUtil.waitFor(() -> chatSince(clickedAt, SellChat.Kind.STARTED), 7_000)) {
-            later(item, "no 'Auction started' message (check Manage Auctions)");
+        commitClick(confirm);
+        boolean started = ScreenUtil.waitFor(() -> chatSince(clickedAt, SellChat.Kind.STARTED), 7_000);
+        if (!started && ScreenUtil.inventoryCount(item.tag) > inInventory) {
+            later(item, "not listed: it came back to the inventory");
             return;
         }
         long fee = Fees.listingFee(price) + Fees.durationFee(hours);
-        ledger.update(item, i -> {
+        done(item, i -> {
             i.state = Ledger.State.LISTED;
             i.listPrice = price;
             i.listedAt = System.currentTimeMillis();
             i.listings++;
             i.fees += fee;
+            i.note = started ? "" : "listing not confirmed by chat";
         });
         last = "listed " + item.name + " for " + coins(price);
-        EventLog.info("Seller: listed " + item.name + " for " + coins(price) + " (cost " + coins(item.cost) + ")");
+        EventLog.info("Seller: listed " + item.name + " for " + coins(price) + " (cost " + coins(item.cost) + ")"
+                + (started ? "" : " - no 'Auction started' message, check Manage Auctions"));
     }
 
     private boolean openCreate() {
@@ -296,7 +329,7 @@ public final class Seller {
         if (titleContains("manage auctions")) {
             ScreenUtil.waitFor(() -> button("Create Auction") >= 0, 2_000);
             int create = button("Create Auction");
-            if (create < 0 || slotLore(create).stream().anyMatch(l -> l.toLowerCase(Locale.ROOT).contains("reached the maximum"))) {
+            if (create < 0 || ScreenUtil.slotLore(create).stream().anyMatch(l -> l.toLowerCase(Locale.ROOT).contains("reached the maximum"))) {
                 return false;
             }
             ScreenUtil.clickSlot(create, 0);
@@ -393,7 +426,7 @@ public final class Seller {
         if (name == null) {
             return -1;
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([\\d,]+)").matcher(name);
+        Matcher m = NUMBER.matcher(name);
         return m.find() ? FlipParser.coins(m.group(1)) : -1;
     }
 
@@ -401,17 +434,17 @@ public final class Seller {
 
     private void checkListings() {
         if (!openAuctionHouse()) {
-            last = "auction house did not open";
+            fail("auction house did not open (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
         int entry = button("Manage Auctions");
         if (entry < 0) {
-            last = "no own auctions shown";
+            fail("no 'Manage Auctions' (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
         ScreenUtil.clickSlot(entry, 0);
         if (!ScreenUtil.waitFor(() -> titleContains("manage auctions"), 4_000)) {
-            last = "Manage Auctions did not open";
+            fail("Manage Auctions did not open (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
         ScreenUtil.waitFor(() -> ScreenUtil.slots().size() > 2, 1_500);
@@ -421,28 +454,40 @@ public final class Seller {
             if (item == null) {
                 continue; // not ours to touch
             }
+            boolean acted = true;
             if (s.loreContains("status: sold")) {
                 collect(s, item, true);
-                return;
-            }
-            if (s.loreContains("status: expired")) {
+            } else if (s.loreContains("status: expired")) {
                 collect(s, item, false);
-                return;
-            }
-            if (item.listings <= config.selling.maxRelists
+            } else if (item.listings <= config.selling.maxRelists
                     && now - item.listedAt > config.selling.relistAfterHours * 3_600_000L) {
                 cancel(s, item);
+            } else {
+                acted = false;
+            }
+            if (acted) {
+                nextCheckAt = 0; // more may be waiting: look again on the next job
                 return;
             }
         }
         last = ledger.count(Ledger.State.LISTED) + " listed, nothing sold yet";
     }
 
-    /** The LISTED ledger item shown in this Manage Auctions slot: same id and the same BIN price. */
+    private void fail(String why) {
+        last = why;
+        EventLog.warn("Seller: " + why);
+    }
+
+    /** The LISTED ledger item shown in this Manage Auctions slot: same id and the same BIN price (oldest first). */
     private Ledger.Item listedItem(ScreenUtil.SlotInfo s) {
         long price = AuctionMenu.price(s.lore());
-        return ledger.first(i -> i.state == Ledger.State.LISTED && i.tag != null && i.tag.equalsIgnoreCase(String.valueOf(s.id()))
-                && (price <= 0 || price == i.listPrice));
+        if (price <= 0 || s.id() == null) {
+            return null;
+        }
+        return ledger.all().stream()
+                .filter(i -> i.state == Ledger.State.LISTED && s.id().equalsIgnoreCase(i.tag) && i.listPrice == price)
+                .min(Comparator.comparingLong(i -> i.listedAt))
+                .orElse(null);
     }
 
     private void collect(ScreenUtil.SlotInfo s, Ledger.Item item, boolean sold) {
@@ -451,30 +496,32 @@ public final class Seller {
             later(item, "no 'Collect Auction' (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
+        int before = ScreenUtil.inventoryCount(item.tag);
         long clickedAt = System.currentTimeMillis();
-        ScreenUtil.clickSlot(button("Collect Auction"), 0);
+        commitClick(button("Collect Auction"));
         if (sold) {
-            if (!ScreenUtil.waitFor(() -> chatSince(clickedAt, SellChat.Kind.COLLECTED_COINS), 5_000)) {
-                later(item, "collected, but no coins message (check the purse)");
-                return;
-            }
-            long coins = lastChat.coins();
-            ledger.update(item, i -> {
+            ScreenUtil.waitFor(() -> chatSince(clickedAt, SellChat.Kind.COLLECTED_COINS), 5_000);
+            Chat c = chat;
+            boolean confirmed = c.at() >= clickedAt && c.line().kind() == SellChat.Kind.COLLECTED_COINS;
+            // Without the message, book the expected amount (list price minus the claim tax) and say so.
+            long coins = confirmed ? c.line().coins() : item.listPrice - Fees.claimTax(item.listPrice);
+            done(item, i -> {
                 i.state = Ledger.State.COLLECTED;
                 i.collected = coins;
                 i.collectedAt = System.currentTimeMillis();
+                i.note = confirmed ? "" : "collected without a coins message; amount estimated";
             });
             Long profit = item.profit();
             last = "sold " + item.name + " for " + coins(coins);
-            EventLog.warn("Seller: sold " + item.name + ", collected " + coins(coins) + " (profit "
-                    + (profit == null ? "?" : coins(profit)) + ")");
+            EventLog.warn("Seller: sold " + item.name + ", collected " + coins(coins) + (confirmed ? "" : " (estimated)")
+                    + " (profit " + (profit == null ? "?" : coins(profit)) + ")");
         } else {
-            if (!ScreenUtil.waitFor(() -> ScreenUtil.inventorySlotOf(item.tag) >= 0, 5_000)) {
-                later(item, "expired auction collected, but the item is not in the inventory");
-                return;
-            }
-            ledger.update(item, i -> i.state = Ledger.State.CLAIMED);
-            EventLog.info("Seller: " + item.name + " did not sell, relisting lower");
+            boolean back = ScreenUtil.waitFor(() -> ScreenUtil.inventoryCount(item.tag) > before, 5_000);
+            done(item, i -> {
+                i.state = Ledger.State.CLAIMED;
+                i.note = back ? "" : "expired auction collected, item not seen in the inventory";
+            });
+            EventLog.info("Seller: " + item.name + " did not sell, relisting lower" + (back ? "" : " (item not seen yet)"));
         }
     }
 
@@ -488,12 +535,17 @@ public final class Seller {
             later(item, "no 'Cancel Auction' (" + ScreenUtil.screenDebugInfo() + ")");
             return;
         }
-        ScreenUtil.clickSlot(button("Cancel Auction"), 0);
-        if (!ScreenUtil.waitFor(() -> ScreenUtil.inventorySlotOf(item.tag) >= 0, 6_000)) {
-            later(item, "cancelled, but the item is not back in the inventory");
+        int before = ScreenUtil.inventoryCount(item.tag);
+        long clickedAt = System.currentTimeMillis();
+        commitClick(button("Cancel Auction"));
+        boolean back = ScreenUtil.waitFor(() -> ScreenUtil.inventoryCount(item.tag) > before
+                || chatSince(clickedAt, SellChat.Kind.CANCELLED), 6_000);
+        if (!back) {
+            // Unknown whether it was cancelled: keep it LISTED, the next check sees which it is.
+            later(item, "cancel clicked, but no sign that it was cancelled");
             return;
         }
-        ledger.update(item, i -> i.state = Ledger.State.CLAIMED);
+        done(item, i -> i.state = Ledger.State.CLAIMED);
         EventLog.info("Seller: took back " + item.name + " after " + config.selling.relistAfterHours + " h, relisting lower");
     }
 
@@ -512,15 +564,9 @@ public final class Seller {
                 && ScreenUtil.waitFor(() -> button("View Bids", "Manage Auctions", "Create Auction") >= 0, 2_000);
     }
 
-    private static boolean matches(ScreenUtil.SlotInfo s, Ledger.Item item) {
-        if (item.tag != null && s.id() != null) {
-            return item.tag.equalsIgnoreCase(s.id());
-        }
-        return ScreenUtil.sameName(s.name(), item.name.replaceAll("[!.✪✦]+$", ""));
-    }
-
     private boolean chatSince(long at, SellChat.Kind kind) {
-        return lastChatAt >= at && lastChat.kind() == kind;
+        Chat c = chat;
+        return c.at() >= at && c.line().kind() == kind;
     }
 
     private static boolean titleContains(String text) {
@@ -568,10 +614,6 @@ public final class Seller {
             }
         }
         return false;
-    }
-
-    private static List<String> slotLore(int slot) {
-        return ScreenUtil.slotLore(slot);
     }
 
     private static String coins(long n) {

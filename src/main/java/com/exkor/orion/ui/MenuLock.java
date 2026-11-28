@@ -12,8 +12,8 @@ public final class MenuLock {
     private MenuLock() {}
 
     /**
-     * The buyer's turn: lower-priority holders (seller, cookie) see {@link #buyerWaiting()} in their abort check and
-     * hand the menus over at their next step.
+     * The buyer's turn: the seller sees {@link #buyerWaiting()} in its abort check and hands the menus over at its next
+     * step. The cookie flow does not (it is short and rare, and stopping mid-purchase is worse than a missed flip).
      */
     public static boolean acquireForBuyer(long waitMs) {
         buyerWaiting = true;

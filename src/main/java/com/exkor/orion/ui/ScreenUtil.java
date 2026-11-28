@@ -527,6 +527,24 @@ public final class ScreenUtil {
         return condition.getAsBoolean();
     }
 
+    /** How many main-inventory slots (0-35) hold an item with this SkyBlock id. */
+    public static int inventoryCount(String skyblockId) {
+        Integer n = sync(() -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player == null || skyblockId == null) {
+                return 0;
+            }
+            int count = 0;
+            for (int i = 0; i < 36; i++) {
+                if (skyblockId.equals(com.exkor.orion.data.SkyblockId.of(client.player.getInventory().getItem(i)))) {
+                    count++;
+                }
+            }
+            return count;
+        });
+        return n == null ? 0 : n;
+    }
+
     /** Main-inventory slot (0-35) holding an item with this SkyBlock id, or -1. */
     public static int inventorySlotOf(String skyblockId) {
         Integer slot = sync(() -> {

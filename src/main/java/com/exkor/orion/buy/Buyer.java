@@ -144,7 +144,7 @@ public final class Buyer {
     private void run(Flip flip, boolean live, long startEpoch) {
         long[] t = {-1, -1, -1, -1, -1};
         String outcome;
-        if (!MenuLock.acquireForBuyer(3_000)) {
+        if (!MenuLock.acquireForBuyer(2_000)) {
             busy.set(false);
             record(flip, live, t, "skipped: menus in use (" + MenuLock.holder() + ")");
             return;
@@ -284,7 +284,11 @@ public final class Buyer {
     /** The auction shows the flip's item: same SkyBlock id when known, else the same name. */
     private static String checkItem(Flip flip) {
         String id = ScreenUtil.slotSkyblockId(ITEM_SLOT);
-        if (flip.tag() != null && id != null && !id.isEmpty() && !SkyblockId.GENERIC.contains(id)) {
+        if (id != null && SkyblockId.GENERIC.contains(id)) {
+            // Runes, potions, multi-enchant books...: the seller could not find it again by id, so don't buy.
+            return "item type " + id + " is not supported yet";
+        }
+        if (flip.tag() != null && id != null && !id.isEmpty()) {
             return flip.tag().equalsIgnoreCase(id) ? null : "different item " + id + " (flip: " + flip.tag() + ")";
         }
         String name = ScreenUtil.slotName(ITEM_SLOT);
