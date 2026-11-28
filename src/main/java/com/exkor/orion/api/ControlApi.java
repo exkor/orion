@@ -3,6 +3,8 @@ package com.exkor.orion.api;
 import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionClient;
 import com.exkor.orion.OrionConfig;
+import com.exkor.orion.cookie.CookieBuff;
+import com.exkor.orion.cookie.CookieKeeper;
 import com.exkor.orion.flip.FlipFeed;
 import com.exkor.orion.flip.FlipSource;
 import com.exkor.orion.flip.Flipper;
@@ -41,16 +43,18 @@ public final class ControlApi {
     private final OrionConfig config;
     private final Session session;
     private final Flipper flipper;
+    private final CookieKeeper cookie;
     private final ApiToken token;
     private HttpServer server;
     private ExecutorService executor;
     private volatile InetAddress boundTo;
     private volatile boolean stopped;
 
-    public ControlApi(OrionConfig config, Session session, Flipper flipper, ApiToken token) {
+    public ControlApi(OrionConfig config, Session session, Flipper flipper, CookieKeeper cookie, ApiToken token) {
         this.config = config;
         this.session = session;
         this.flipper = flipper;
+        this.cookie = cookie;
         this.token = token;
     }
 
@@ -164,6 +168,10 @@ public final class ControlApi {
                     if (method.equals("GET")) send(ex, 200, source());
                     else send(ex, 405, error("method not allowed"));
                 }
+                case "/api/cookie" -> {
+                    if (method.equals("GET")) send(ex, 200, cookieStatus());
+                    else send(ex, 405, error("method not allowed"));
+                }
                 case "/api/control" -> {
                     if (method.equals("POST")) control(ex);
                     else send(ex, 405, error("method not allowed"));
@@ -189,6 +197,9 @@ public final class ControlApi {
             case "start" -> session::start;
             case "stop" -> session::stop;
             case "reconnect" -> session::reconnect;
+            case "cookie-now" -> cookie::buyNow;
+            case "cookie-auto-on" -> () -> cookie.setAutoBuy(true);
+            case "cookie-auto-off" -> () -> cookie.setAutoBuy(false);
             default -> null;
         };
         if (run == null) {
@@ -220,6 +231,15 @@ public final class ControlApi {
             }
             out.add(row);
         }
+        return out.toString();
+    }
+
+    private String cookieStatus() {
+        CookieKeeper.Status s = cookie.status();
+        JsonObject out = GSON.toJsonTree(s).getAsJsonObject();
+        out.addProperty("left", CookieBuff.describe(s.leftMs()));
+        out.addProperty("buyBelowHours", config.cookie.buyBelowHours);
+        out.addProperty("maxPrice", config.cookie.maxPrice);
         return out.toString();
     }
 

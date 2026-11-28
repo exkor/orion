@@ -418,6 +418,54 @@ public final class ScreenUtil {
         return result == null ? -1 : result;
     }
 
+    /** The lore lines of a menu slot, colour codes removed; empty if none. */
+    public static List<String> slotLore(int slot) {
+        List<String> lines = sync(() -> {
+            List<String> out = new ArrayList<>();
+            if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> container)
+                    || slot < 0 || slot >= containerSize(container)) {
+                return out;
+            }
+            var lore = itemAt(container, slot).get(net.minecraft.core.component.DataComponents.LORE);
+            if (lore != null) {
+                for (var line : lore.lines()) {
+                    out.add(cleanName(line.getString()));
+                }
+            }
+            return out;
+        });
+        return lines == null ? List.of() : lines;
+    }
+
+    /** Polls {@code condition} until true or the timeout; true if it became true. */
+    public static boolean waitFor(BooleanSupplier condition, long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            sleep(100);
+        }
+        return condition.getAsBoolean();
+    }
+
+    /** Main-inventory slot (0-35) holding an item with this SkyBlock id, or -1. */
+    public static int inventorySlotOf(String skyblockId) {
+        Integer slot = sync(() -> {
+            Minecraft client = Minecraft.getInstance();
+            if (client.player == null) {
+                return -1;
+            }
+            for (int i = 0; i < 36; i++) {
+                if (skyblockId.equals(com.exkor.orion.data.SkyblockId.of(client.player.getInventory().getItem(i)))) {
+                    return i;
+                }
+            }
+            return -1;
+        });
+        return slot == null ? -1 : slot;
+    }
+
     public static void closeCurrentScreen() {
         checkAbort();
         onClient(() -> {

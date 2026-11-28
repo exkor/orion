@@ -2,6 +2,7 @@ package com.exkor.orion;
 
 import com.exkor.orion.api.ApiToken;
 import com.exkor.orion.api.ControlApi;
+import com.exkor.orion.cookie.CookieKeeper;
 import com.exkor.orion.data.NeuRepo;
 import com.exkor.orion.flip.Flipper;
 import com.exkor.orion.session.Session;
@@ -25,8 +26,9 @@ public final class OrionClient implements ClientModInitializer {
         OrionConfig config = OrionConfig.load();
         session = new Session(config);
         flipper = new Flipper(config, OrionConfig.dir().resolve("coflnet"));
+        CookieKeeper cookie = new CookieKeeper(config);
         try {
-            api = new ControlApi(config, session, flipper, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
+            api = new ControlApi(config, session, flipper, cookie, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
             api.start();
         } catch (Exception e) {
             EventLog.error("Control API disabled: " + e);
@@ -40,6 +42,7 @@ public final class OrionClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             session.tick(client);
             flipper.tick(client, session.status().state());
+            cookie.tick(session.status().state());
             SelfTest.onTick(client);
         });
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || session.onChat(message.getString()));

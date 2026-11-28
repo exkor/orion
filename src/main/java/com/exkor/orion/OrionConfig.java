@@ -1,5 +1,6 @@
 package com.exkor.orion;
 
+import com.exkor.orion.cookie.CookieSettings;
 import com.exkor.orion.flip.Rules;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -30,6 +31,7 @@ public final class OrionConfig {
 
     public boolean coflnetEnabled = true;
     public Rules rules = new Rules();
+    public CookieSettings cookie = new CookieSettings();
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("orion");
@@ -45,6 +47,9 @@ public final class OrionConfig {
                     config = read;
                 }
                 config.rules = config.rules == null ? new Rules() : config.rules.normalized();
+                if (config.cookie == null) {
+                    config.cookie = new CookieSettings();
+                }
             }
         } catch (Exception e) {
             EventLog.error("config/orion/config.json is invalid (" + e.getMessage() + "); using defaults until it is fixed");

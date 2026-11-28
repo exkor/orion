@@ -140,16 +140,52 @@ function addFlips(flips) {
   while (list.children.length > 200) list.lastChild.remove();
 }
 
+let cookieAuto = false;
+
+function renderCookie(c) {
+  const lowMs = c.buyBelowHours * 3600e3;
+  const kind = c.leftMs < 0 ? "" : c.leftMs === 0 ? "bad" : c.leftMs < lowMs ? "warn" : "good";
+  pill($("cookie-left"), c.busy ? "buying…" : c.left, c.busy ? "warn" : kind);
+  cookieAuto = c.autoBuy;
+  $("cookie-auto").textContent = "Auto-buy: " + (c.autoBuy ? "on" : "off");
+  $("cookie-auto").className = c.autoBuy ? "on" : "";
+  $("cookie-now").disabled = c.busy;
+  $("cookie-info").textContent = `Buys one when less than ${c.buyBelowHours} h are left, at most ${short(c.maxPrice)}.`
+    + (c.last ? " Last: " + c.last : "");
+}
+
+async function control(action) {
+  try {
+    await api("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+  } catch (e) {
+    if (e.unauthorized) return showLogin("Wrong token");
+  }
+  setTimeout(refresh, 300);
+}
+
+$("cookie-auto").addEventListener("click", () => {
+  if (!cookieAuto && !confirm("Let the bot buy Booster Cookies from the Bazaar with your coins when the buff runs low?")) return;
+  control(cookieAuto ? "cookie-auto-off" : "cookie-auto-on");
+});
+
+$("cookie-now").addEventListener("click", () => {
+  if (!confirm("Buy one Booster Cookie from the Bazaar now and eat it?")) return;
+  $("cookie-now").disabled = true;
+  control("cookie-now");
+});
+
 let busy = false;
 
 async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    const [status, events, source, flips] = await Promise.all([
+    const [status, events, source, flips, cookie] = await Promise.all([
       api("/api/status"), api("/api/events?after=" + lastEvent), api("/api/source"), api("/api/flips?after=" + lastFlip),
+      api("/api/cookie"),
     ]);
     render(status);
+    renderCookie(cookie);
     addEvents(events);
     renderSource(source);
     addFlips(flips);

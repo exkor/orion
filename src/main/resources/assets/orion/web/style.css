@@ -41,6 +41,7 @@ dt { color: var(--muted); }
 dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
 .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.controls.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 0; }
 
 button {
   font: inherit; font-weight: 600; color: var(--text); background: var(--line);
@@ -48,6 +49,7 @@ button {
 }
 button:hover { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
+button.on { background: color-mix(in srgb, var(--good) 25%, var(--card)); }
 button.danger { background: color-mix(in srgb, var(--bad) 25%, var(--card)); }
 button.link { background: none; color: var(--muted); padding: 4px 0; font-weight: 400; }
 

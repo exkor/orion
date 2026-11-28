@@ -2,7 +2,7 @@
   "required": true,
   "package": "com.exkor.orion.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["SignFillMixin"],
+  "client": ["SignFillMixin", "TabFooterMixin"],
   "injectors": {
     "defaultRequire": 1
   }
