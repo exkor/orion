@@ -3,8 +3,12 @@ package com.exkor.orion.api;
 import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionClient;
 import com.exkor.orion.OrionConfig;
+import com.exkor.orion.flip.FlipFeed;
+import com.exkor.orion.flip.FlipSource;
+import com.exkor.orion.flip.Flipper;
 import com.exkor.orion.session.Session;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
@@ -36,15 +40,17 @@ public final class ControlApi {
 
     private final OrionConfig config;
     private final Session session;
+    private final Flipper flipper;
     private final ApiToken token;
     private HttpServer server;
     private ExecutorService executor;
     private volatile InetAddress boundTo;
     private volatile boolean stopped;
 
-    public ControlApi(OrionConfig config, Session session, ApiToken token) {
+    public ControlApi(OrionConfig config, Session session, Flipper flipper, ApiToken token) {
         this.config = config;
         this.session = session;
+        this.flipper = flipper;
         this.token = token;
     }
 
@@ -150,6 +156,14 @@ public final class ControlApi {
                     if (method.equals("GET")) send(ex, 200, GSON.toJson(EventLog.after(afterParam(ex))));
                     else send(ex, 405, error("method not allowed"));
                 }
+                case "/api/flips" -> {
+                    if (method.equals("GET")) send(ex, 200, flips(afterParam(ex)));
+                    else send(ex, 405, error("method not allowed"));
+                }
+                case "/api/source" -> {
+                    if (method.equals("GET")) send(ex, 200, source());
+                    else send(ex, 405, error("method not allowed"));
+                }
                 case "/api/control" -> {
                     if (method.equals("POST")) control(ex);
                     else send(ex, 405, error("method not allowed"));
@@ -183,6 +197,39 @@ public final class ControlApi {
         }
         Minecraft.getInstance().execute(run);
         send(ex, 200, "{\"ok\":true}");
+    }
+
+    private String flips(long after) {
+        JsonArray out = new JsonArray();
+        for (FlipFeed.Entry e : flipper.feed().after(after)) {
+            JsonObject row = new JsonObject();
+            row.addProperty("id", e.id());
+            row.addProperty("time", e.flip().receivedAt());
+            row.addProperty("auctionId", e.flip().auctionId());
+            row.addProperty("item", e.flip().itemName());
+            row.addProperty("tag", e.flip().tag());
+            row.addProperty("price", e.flip().price());
+            row.addProperty("target", e.flip().target());
+            row.addProperty("volume", e.flip().volume());
+            row.addProperty("buy", e.decision().buy());
+            row.addProperty("reason", e.decision().reason());
+            row.addProperty("profit", e.decision().profit());
+            row.addProperty("percent", e.decision().profitPercent());
+            if (!e.flip().readable()) {
+                row.addProperty("text", e.flip().text());
+            }
+            out.add(row);
+        }
+        return out.toString();
+    }
+
+    private String source() {
+        FlipSource.Status s = flipper.sourceStatus();
+        JsonObject out = GSON.toJsonTree(s).getAsJsonObject();
+        out.addProperty("seen", flipper.feed().seen());
+        out.addProperty("wouldBuy", flipper.feed().wouldBuy());
+        out.addProperty("practice", config.practiceMode);
+        return out.toString();
     }
 
     private static long afterParam(HttpExchange ex) {

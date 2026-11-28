@@ -57,6 +57,25 @@ input:focus { outline: none; border-color: var(--accent); }
 .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 code { font-size: 12px; }
 
+.row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.row h2 { margin: 0; }
+.notice { background: color-mix(in srgb, var(--warn) 15%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }
+.notice a { color: var(--accent); font-weight: 600; }
+
+#flips { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+#flips li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+#flips li:last-child { border-bottom: 0; }
+#flips .top { display: flex; justify-content: space-between; gap: 8px; }
+#flips .item { font-weight: 600; overflow-wrap: anywhere; }
+#flips .profit { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#flips .profit.pos { color: var(--good); }
+#flips .profit.neg { color: var(--bad); }
+#flips .bottom { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 13px; margin-top: 2px; }
+#flips .prices { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#flips .why { text-align: right; overflow-wrap: anywhere; }
+#flips li.buy .why { color: var(--good); font-weight: 600; }
+#flips .raw { color: var(--muted); font: 12px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; margin-top: 2px; }
+
 #log { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
 #log li { display: flex; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 #log li:last-child { border-bottom: 0; }

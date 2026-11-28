@@ -11,6 +11,10 @@ version = "${project.mod_version}+${mc}"
 
 repositories {
 	mavenCentral()
+	maven {
+		url 'https://jitpack.io'
+		content { includeGroup 'com.github.Coflnet' }
+	}
 }
 
 loom {
@@ -35,6 +39,12 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Coflnet flip feed (sky.coflnet.com)
+	implementation include("com.github.Coflnet:CoflSkyCore:3406a83b4a")
+	implementation include("org.greenrobot:eventbus-java:3.3.1")
+	implementation include("org.java-websocket:Java-WebSocket:1.5.2")
+	implementation include("com.neovisionaries:nv-websocket-client:2.14")
 
 	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
 	testImplementation "org.junit.jupiter:junit-jupiter"

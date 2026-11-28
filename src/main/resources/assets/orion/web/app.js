@@ -90,15 +90,70 @@ function addEvents(events) {
   while (list.children.length > 300) list.lastChild.remove();
 }
 
+let lastFlip = 0;
+
+function short(n) {
+  if (n == null || n < 0) return "?";
+  const a = Math.abs(n), s = n < 0 ? "-" : "";
+  if (a >= 1e9) return s + (a / 1e9).toFixed(2) + "B";
+  if (a >= 1e6) return s + (a / 1e6).toFixed(1) + "M";
+  if (a >= 1e3) return s + (a / 1e3).toFixed(1) + "K";
+  return s + a;
+}
+
+function el(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function renderSource(s, practice) {
+  const [text, kind] = !s.connected ? ["Coflnet off", ""] : s.loggedIn ? ["Coflnet live", "good"] : ["Coflnet: login needed", "warn"];
+  pill($("source"), text, kind);
+  const link = s.loginLink && s.loginLink.startsWith("https://") ? s.loginLink : null;
+  $("login-needed").hidden = !link;
+  if (link) $("login-link").href = link;
+  $("seen").textContent = s.seen;
+  $("would-buy").textContent = s.wouldBuy;
+  $("buy-word").textContent = practice ? "would buy" : "bought";
+}
+
+function addFlips(flips) {
+  const list = $("flips");
+  for (const f of flips) {
+    if (f.id <= lastFlip) continue;
+    const li = el("li", f.buy ? "buy" : "");
+    const top = el("div", "top");
+    top.append(el("span", "item", f.item || "?"));
+    if (f.price > 0) {
+      top.append(el("span", "profit " + (f.profit >= 0 ? "pos" : "neg"), (f.profit >= 0 ? "+" : "") + short(f.profit) + " · " + f.percent.toFixed(1) + "%"));
+    }
+    const bottom = el("div", "bottom");
+    const time = new Date(f.time).toLocaleTimeString("en-GB");
+    bottom.append(el("span", "prices", f.price > 0 ? `${time} · ${short(f.price)} → ${short(f.target)}${f.volume >= 0 ? " · " + f.volume + "/day" : ""}` : time));
+    bottom.append(el("span", "why", (f.buy ? "✓ " : "") + f.reason));
+    li.append(top, bottom);
+    if (f.text) li.append(el("div", "raw", f.text));
+    list.prepend(li);
+    lastFlip = Math.max(lastFlip, f.id);
+  }
+  while (list.children.length > 200) list.lastChild.remove();
+}
+
 let busy = false;
 
 async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    const [status, events] = await Promise.all([api("/api/status"), api("/api/events?after=" + lastEvent)]);
+    const [status, events, source, flips] = await Promise.all([
+      api("/api/status"), api("/api/events?after=" + lastEvent), api("/api/source"), api("/api/flips?after=" + lastFlip),
+    ]);
     render(status);
     addEvents(events);
+    renderSource(source, status.practice);
+    addFlips(flips);
     pill($("conn"), "connected", "good");
   } catch (e) {
     if (e.unauthorized) return showLogin("Wrong token");
@@ -129,7 +184,9 @@ $("login-form").addEventListener("submit", (e) => {
   token = $("token").value.trim();
   store(token);
   lastEvent = 0;
+  lastFlip = 0;
   $("log").replaceChildren();
+  $("flips").replaceChildren();
   showApp();
 });
 

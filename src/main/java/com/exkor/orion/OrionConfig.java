@@ -1,5 +1,6 @@
 package com.exkor.orion;
 
+import com.exkor.orion.flip.Rules;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,6 +27,9 @@ public final class OrionConfig {
     public int apiPort = 8765;
 
     public boolean practiceMode = true;
+
+    public boolean coflnetEnabled = true;
+    public Rules rules = new Rules();
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("orion");

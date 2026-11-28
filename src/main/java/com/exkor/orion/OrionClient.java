@@ -3,6 +3,7 @@ package com.exkor.orion;
 import com.exkor.orion.api.ApiToken;
 import com.exkor.orion.api.ControlApi;
 import com.exkor.orion.data.NeuRepo;
+import com.exkor.orion.flip.Flipper;
 import com.exkor.orion.session.Session;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -16,26 +17,35 @@ public final class OrionClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger(MOD_ID);
 
     private static Session session;
+    private static Flipper flipper;
     private static ControlApi api;
 
     @Override
     public void onInitializeClient() {
         OrionConfig config = OrionConfig.load();
         session = new Session(config);
+        flipper = new Flipper(config, OrionConfig.dir().resolve("coflnet"));
         try {
-            api = new ControlApi(config, session, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
+            api = new ControlApi(config, session, flipper, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
             api.start();
-            ClientLifecycleEvents.CLIENT_STOPPING.register(client -> api.stop());
         } catch (Exception e) {
             EventLog.error("Control API disabled: " + e);
         }
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            flipper.shutdown();
+            if (api != null) {
+                api.stop();
+            }
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             session.tick(client);
+            flipper.tick(client, session.status().state());
             SelfTest.onTick(client);
         });
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || session.onChat(message.getString()));
         Thread.startVirtualThread(NeuRepo::ensure);
-        EventLog.info("Orion loaded" + (config.autoConnect ? ", connecting to " + config.server : ""));
+        EventLog.info("Orion loaded" + (config.autoConnect ? ", connecting to " + config.server : "")
+                + (config.practiceMode ? " (practice mode)" : ""));
     }
 
     public static Session session() {
