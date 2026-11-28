@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "com.exkor.orion.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["SignFillMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

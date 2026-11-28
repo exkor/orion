@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "orion",
+  "version": "${version}",
+  "name": "Orion",
+  "description": "Auction house flipping bot.",
+  "authors": ["exkor"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.exkor.orion.OrionClient"]
+  },
+  "mixins": ["orion.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "${minecraft_range}",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
