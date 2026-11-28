@@ -44,6 +44,7 @@ public final class OrionConfig {
                 if (read != null) {
                     config = read;
                 }
+                config.rules = config.rules == null ? new Rules() : config.rules.normalized();
             }
         } catch (Exception e) {
             EventLog.error("config/orion/config.json is invalid (" + e.getMessage() + "); using defaults until it is fixed");

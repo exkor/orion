@@ -23,28 +23,28 @@ public final class CoflnetFlips {
             return null;
         }
         JsonObject o = root.getAsJsonObject();
-        String id = string(o, "id");
+        String id = Json.string(o, "id");
         if (id == null) {
             return null;
         }
         String text = messageText(o);
         Flip fromText = FlipParser.parse(id, text, now);
 
-        long target = number(o, "target", fromText.target());
-        double volume = decimal(o, "volume", fromText.volume());
-        String finder = string(o, "finder");
+        long target = Json.number(o, "target", fromText.target());
+        double volume = Json.decimal(o, "volume", fromText.volume());
+        String finder = Json.string(o, "finder");
         String source = finder == null ? "coflnet" : "coflnet " + finder.toLowerCase(Locale.ROOT);
         Flip flip = new Flip(id, fromText.itemName(), null, -1, false, target, volume, now, source, fromText.text());
 
         JsonElement auction = o.get("auction");
         if (auction != null && auction.isJsonObject()) {
             JsonObject a = auction.getAsJsonObject();
-            long price = number(a, "startingBid", -1);
+            long price = Json.number(a, "startingBid", -1);
             if (price > 0) {
-                String name = string(a, "itemName");
+                String name = Json.string(a, "itemName");
                 // Coflnet sends only BIN flips with onlyBin (which Orion sets); "bin" is checked when present.
-                boolean bin = !a.has("bin") || a.get("bin").getAsBoolean();
-                flip = flip.withAuction(name == null ? flip.itemName() : FlipParser.strip(name), string(a, "tag"), price, bin);
+                boolean bin = Json.bool(a, "bin", true);
+                flip = flip.withAuction(name == null ? flip.itemName() : FlipParser.strip(name), Json.string(a, "tag"), price, bin);
             }
         }
         return flip;
@@ -72,7 +72,7 @@ public final class CoflnetFlips {
         if (messages != null && messages.isJsonArray()) {
             for (JsonElement part : (JsonArray) messages) {
                 if (part.isJsonObject()) {
-                    String t = string(part.getAsJsonObject(), "text");
+                    String t = Json.string(part.getAsJsonObject(), "text");
                     if (t != null) {
                         text.append(t);
                     }
@@ -80,34 +80,5 @@ public final class CoflnetFlips {
             }
         }
         return text.toString();
-    }
-
-    private static String string(JsonObject o, String key) {
-        JsonElement e = o.get(key);
-        return e == null || e.isJsonNull() || !e.isJsonPrimitive() ? null : e.getAsString();
-    }
-
-    private static long number(JsonObject o, String key, long fallback) {
-        JsonElement e = o.get(key);
-        if (e == null || e.isJsonNull() || !e.isJsonPrimitive()) {
-            return fallback;
-        }
-        try {
-            return e.getAsLong();
-        } catch (NumberFormatException ex) {
-            return fallback;
-        }
-    }
-
-    private static double decimal(JsonObject o, String key, double fallback) {
-        JsonElement e = o.get(key);
-        if (e == null || e.isJsonNull() || !e.isJsonPrimitive()) {
-            return fallback;
-        }
-        try {
-            return e.getAsDouble();
-        } catch (NumberFormatException ex) {
-            return fallback;
-        }
     }
 }

@@ -19,4 +19,17 @@ public final class Rules {
     public List<String> blacklistTags = new ArrayList<>();
     /** Never buy items whose name contains one of these (any case). */
     public List<String> blacklistNames = new ArrayList<>();
+
+    /** Replaces nulls from a hand-edited config.json. */
+    public Rules normalized() {
+        if (blacklistTags == null) {
+            blacklistTags = new ArrayList<>();
+        }
+        if (blacklistNames == null) {
+            blacklistNames = new ArrayList<>();
+        }
+        blacklistTags.removeIf(s -> s == null);
+        blacklistNames.removeIf(s -> s == null);
+        return this;
+    }
 }

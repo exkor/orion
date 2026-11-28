@@ -108,7 +108,7 @@ function el(tag, className, text) {
   return e;
 }
 
-function renderSource(s, practice) {
+function renderSource(s) {
   const [text, kind] = !s.connected ? ["Coflnet off", ""] : s.loggedIn ? ["Coflnet live", "good"] : ["Coflnet: login needed", "warn"];
   pill($("source"), text, kind);
   const link = s.loginLink && s.loginLink.startsWith("https://") ? s.loginLink : null;
@@ -116,7 +116,6 @@ function renderSource(s, practice) {
   if (link) $("login-link").href = link;
   $("seen").textContent = s.seen;
   $("would-buy").textContent = s.wouldBuy;
-  $("buy-word").textContent = practice ? "would buy" : "bought";
 }
 
 function addFlips(flips) {
@@ -152,7 +151,7 @@ async function refresh() {
     ]);
     render(status);
     addEvents(events);
-    renderSource(source, status.practice);
+    renderSource(source);
     addFlips(flips);
     pill($("conn"), "connected", "good");
   } catch (e) {

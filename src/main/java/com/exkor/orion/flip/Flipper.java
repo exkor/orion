@@ -11,10 +11,12 @@ import java.util.List;
 
 /**
  * Receives flips, decides on each and keeps the feed. The source runs only while the bot is on SkyBlock.
- * Practice only for now: a "buy" decision is recorded, never acted on.
+ * Nothing is bought yet (phase 3): a "buy" decision is only recorded.
  */
 public final class Flipper {
     private static final int SCOREBOARD_TICKS = 20 * 60;
+    /** A purse read longer ago than this is not trusted for a decision. */
+    private static final long PURSE_MAX_AGE_MS = 60_000L;
 
     private final OrionConfig config;
     private final FlipFeed feed = new FlipFeed();
@@ -25,7 +27,15 @@ public final class Flipper {
 
     public Flipper(OrionConfig config, Path dataDir) {
         this.config = config;
-        this.source = new CoflnetSource(dataDir, config.rules, this::onFlip);
+        FlipSource created = null;
+        if (config.coflnetEnabled) {
+            try {
+                created = new CoflnetSource(dataDir, config.rules, this::onFlip);
+            } catch (RuntimeException | LinkageError e) {
+                EventLog.error("Coflnet disabled: it could not start (" + e + ")");
+            }
+        }
+        this.source = created;
     }
 
     public FlipFeed feed() {
@@ -33,23 +43,24 @@ public final class Flipper {
     }
 
     public FlipSource.Status sourceStatus() {
-        return source.status();
+        return source == null ? new FlipSource.Status("Coflnet", false, false, null, "disabled") : source.status();
     }
 
-    void onFlip(Flip flip) {
+    /** Synchronized: flips arrive on many threads, and the limits must be checked and counted as one step. */
+    synchronized void onFlip(Flip flip) {
         long now = System.currentTimeMillis();
-        Decision decision = DecisionEngine.decide(flip, config.rules, exposure, ScreenUtil.lastKnownPurse(), now);
+        long purse = now - ScreenUtil.lastKnownPurseAt() <= PURSE_MAX_AGE_MS ? ScreenUtil.lastKnownPurse() : -1;
+        Decision decision = DecisionEngine.decide(flip, config.rules, exposure, purse, now);
         feed.add(flip, decision);
         if (decision.buy()) {
             exposure.recordBuy(now);
-            EventLog.info((config.practiceMode ? "Would buy " : "Buy ") + flip.itemName() + " for "
-                    + DecisionEngine.coins(flip.price()) + ": " + decision.reason());
+            EventLog.info("Would buy " + flip.itemName() + " for " + DecisionEngine.coins(flip.price()) + ": " + decision.reason());
         }
     }
 
     /** Client thread. */
     public void tick(Minecraft client, Session.State state) {
-        if (!config.coflnetEnabled) {
+        if (source == null) {
             return;
         }
         ticks++;
@@ -69,6 +80,8 @@ public final class Flipper {
     }
 
     public void shutdown() {
-        source.shutdown();
+        if (source != null) {
+            source.shutdown();
+        }
     }
 }

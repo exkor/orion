@@ -30,6 +30,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -54,9 +55,12 @@ public final class CoflnetSource implements FlipSource {
         core.registerEventFile(new Events());
     }
 
+    /** One start or stop at a time; ticks keep asking until the socket state changes. */
+    private final AtomicBoolean busy = new AtomicBoolean();
+
     @Override
     public void start(String username) {
-        if (connected()) {
+        if (connected() || !busy.compareAndSet(false, true)) {
             return;
         }
         this.username = username;
@@ -67,13 +71,15 @@ public final class CoflnetSource implements FlipSource {
                 EventLog.info("Coflnet: connecting as " + username);
             } catch (RuntimeException e) {
                 EventLog.error("Coflnet could not start: " + e);
+            } finally {
+                busy.set(false);
             }
         });
     }
 
     @Override
     public void stop() {
-        if (!connected()) {
+        if (!connected() || !busy.compareAndSet(false, true)) {
             return;
         }
         loggedIn = false;
@@ -83,6 +89,8 @@ public final class CoflnetSource implements FlipSource {
                 EventLog.info("Coflnet: disconnected");
             } catch (RuntimeException e) {
                 OrionClient.LOG.warn("Coflnet stop failed", e);
+            } finally {
+                busy.set(false);
             }
         });
     }
@@ -171,8 +179,8 @@ public final class CoflnetSource implements FlipSource {
                 return flip;
             }
             return flip.withAuction(a.itemName() == null ? flip.itemName() : a.itemName(), a.tag(), a.startingBid(), a.bin());
-        } catch (java.io.IOException e) {
-            OrionClient.LOG.warn("Auction {} not loaded: {}", flip.auctionId(), e.getMessage());
+        } catch (java.io.IOException | RuntimeException e) {
+            OrionClient.LOG.warn("Auction {} not loaded: {}", flip.auctionId(), e.toString());
             return flip;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
