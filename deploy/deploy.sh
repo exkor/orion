@@ -16,10 +16,13 @@ gradle="./gradlew"
 [[ -f ./gradlew.bat && "$(uname -s)" == MINGW* ]] && gradle="./gradlew.bat"
 "${gradle}" build --console=plain -q
 
+ssh_opts=()
+[[ -f "${HOME}/.ssh/orion_vps" ]] && ssh_opts=(-i "${HOME}/.ssh/orion_vps")
+
 jar="$(ls -t build/libs/orion-*.jar | grep -v -- '-sources' | head -1)"
 echo "Uploading ${jar} to ${HOST}"
-scp -q "${jar}" "root@${HOST}:/tmp/orion.jar"
-ssh "root@${HOST}" 'set -e
+scp -q "${ssh_opts[@]}" "${jar}" "root@${HOST}:/tmp/orion.jar"
+ssh "${ssh_opts[@]}" "root@${HOST}" 'set -e
   rm -f /home/orion/game/mods/orion*.jar
   install -o orion -g orion -m 644 /tmp/orion.jar /home/orion/game/mods/orion.jar
   rm -f /tmp/orion.jar

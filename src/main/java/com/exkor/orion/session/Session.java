@@ -6,8 +6,11 @@ import com.exkor.orion.ui.ScreenUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.multiplayer.ServerReconfigScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -41,6 +44,7 @@ public final class Session {
     private long nextAttemptAt;
     private long connectStartedAt;
     private long cancelJoinUntil;
+    private long switchingSince;
     private long onlineSince;
     private long sessionEndAt;
     private long pauseUntil;
@@ -122,25 +126,50 @@ public final class Session {
             case WAITING -> {
                 if (inWorld) {
                     joined(now);
-                } else if (now >= nextAttemptAt) {
+                } else if (now >= nextAttemptAt && !connectionOpen(client.gui.screen())) {
                     connect(client, now);
                 }
             }
             case CONNECTING -> {
                 if (inWorld) {
                     joined(now);
-                } else if (!(client.gui.screen() instanceof ConnectScreen) || now - connectStartedAt > CONNECT_TIMEOUT_MS) {
-                    lost(client, now, reason(client.gui.screen(), "connection timed out"));
+                } else if (connectionGone(client.gui.screen())) {
+                    lost(client, now, reason(client.gui.screen(), "connection failed"));
+                } else if (now - connectStartedAt > CONNECT_TIMEOUT_MS) {
+                    leave(client);
+                    lost(client, now, "connection timed out");
                 }
             }
             case JOINING, LIMBO, SKYBLOCK -> {
                 if (inWorld) {
+                    switchingSince = 0;
                     inWorld(client, now);
-                } else {
+                } else if (connectionGone(client.gui.screen())) {
+                    switchingSince = 0;
                     lost(client, now, reason(client.gui.screen(), "connection lost"));
+                } else if (switchingSince == 0) {
+                    switchingSince = now; // Hypixel moving us to another server: same connection, no world for a moment
+                } else if (now - switchingSince > CONNECT_TIMEOUT_MS) {
+                    Screen open = client.gui.screen();
+                    String screen = open == null ? "no screen" : open.getClass().getSimpleName();
+                    switchingSince = 0;
+                    leave(client);
+                    lost(client, now, "stuck switching servers (" + screen + ")");
                 }
             }
         }
+    }
+
+    /** Connecting, loading a world, or being moved to another server: never start a second connection now. */
+    private static boolean connectionOpen(Screen screen) {
+        return screen instanceof ConnectScreen || screen instanceof ServerReconfigScreen
+                || screen instanceof LevelLoadingScreen;
+    }
+
+    /** A disconnect always ends on the disconnect screen or the title/server list; anything else is in between. */
+    private static boolean connectionGone(Screen screen) {
+        return screen instanceof DisconnectedScreen || screen instanceof TitleScreen
+                || screen instanceof JoinMultiplayerScreen;
     }
 
     /** A game message; false hides it (our own /locraw replies). */
@@ -165,8 +194,10 @@ public final class Session {
         EventLog.info("Connecting to " + host + (backoff.failures() > 0 ? " (attempt " + (backoff.failures() + 1) + ")" : ""));
         state = State.CONNECTING;
         connectStartedAt = now;
-        ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(host),
-                new ServerData("Hypixel", host, ServerData.Type.OTHER), false, null);
+        ServerData server = new ServerData("Hypixel", host, ServerData.Type.OTHER);
+        // Accept server resource packs up front: SkyBlock offers one, and nobody is there to click the prompt.
+        server.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
+        ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(host), server, false, null);
     }
 
     private void joined(long now) {
@@ -246,6 +277,12 @@ public final class Session {
         onlineSince = 0;
         location = null;
         String lower = reason.toLowerCase(Locale.ROOT);
+        if (lower.contains("logged in from another location")) {
+            // Someone else (likely the owner) is playing on this account: don't fight over it.
+            state = State.STOPPED;
+            EventLog.warn("Disconnected: " + reason + " The account is in use elsewhere; press Start when it is free");
+            return;
+        }
         if (lower.contains("invalid session") || lower.contains("failed to verify username")
                 || lower.contains("authentication servers")) {
             if (LoginRestarts.allow(OrionConfig.dir().resolve("login-restarts.txt"), now)) {
