@@ -35,4 +35,13 @@ class CookieTest {
         assertEquals(13_500_000, CookieKeeper.price(List.of("Price per unit: 13,500,000 coins")));
         assertEquals(-1, CookieKeeper.price(List.of("Amount: 1x", "Click to buy now!")));
     }
+
+    @Test
+    void paidFromBazaarChat() {
+        CookieKeeper keeper = new CookieKeeper(new com.exkor.orion.OrionConfig());
+        keeper.onChat("[Bazaar] Executing instant buy...");
+        assertEquals(-1, keeper.paid());
+        keeper.onChat("[Bazaar] Bought 1x Booster Cookie for 13,680,221 coins!");
+        assertEquals(13_680_221, keeper.paid());
+    }
 }

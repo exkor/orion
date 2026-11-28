@@ -28,6 +28,7 @@ public final class CookieKeeper {
     private static final long DAY_MS = 86_400_000L;
     private static final int HOTBAR_SLOT = 8;
     private static final Pattern PRICE = Pattern.compile("(?i)price[^\\d]*([\\d,]+(?:\\.\\d+)?)\\s*coins");
+    private static final Pattern BOUGHT = Pattern.compile("\\[Bazaar] Bought 1x Booster Cookie for ([\\d,]+) coins");
 
     public record Status(long leftMs, boolean autoBuy, boolean busy, String last) {}
 
@@ -37,6 +38,7 @@ public final class CookieKeeper {
     private volatile long leftMs = CookieBuff.UNKNOWN;
     private volatile String last = "";
     private volatile Session.State state = Session.State.STOPPED;
+    private volatile long paid = -1;
     private long nextTryAt;
     private String lastFooterLogged = "";
     private int ticks;
@@ -188,11 +190,13 @@ public final class CookieKeeper {
         if (purse >= 0 && purse < price) {
             return fail("not enough coins (" + coins(purse) + ")");
         }
+        paid = -1;
         ScreenUtil.clickSlot(one, 0);
         if (!ScreenUtil.waitFor(() -> ScreenUtil.inventorySlotOf(COOKIE_ID) >= 0, 8_000)) {
             return fail("bought nothing (" + ScreenUtil.screenDebugInfo() + ")");
         }
-        EventLog.info("Cookie: bought one for " + coins(price));
+        ScreenUtil.waitFor(() -> paid > 0, 2_000);
+        EventLog.info("Cookie: bought one for " + (paid > 0 ? coins(paid) : coins(price) + " (menu price)"));
         ScreenUtil.closeAndWait(2_000);
         return true;
     }
@@ -244,6 +248,18 @@ public final class CookieKeeper {
             return fail("'Consume Cookie' menu did not open (" + ScreenUtil.screenDebugInfo() + ")");
         }
         return gone || fail("cookie still in the inventory after eating");
+    }
+
+    /** Game chat: "[Bazaar] Bought 1x Booster Cookie for 13,680,221 coins!" gives what was really paid. */
+    public void onChat(String text) {
+        Matcher m = BOUGHT.matcher(text);
+        if (m.find()) {
+            paid = FlipParser.coins(m.group(1));
+        }
+    }
+
+    long paid() {
+        return paid;
     }
 
     static long price(List<String> lore) {

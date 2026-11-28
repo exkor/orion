@@ -45,7 +45,14 @@ public final class OrionClient implements ClientModInitializer {
             cookie.tick(session.status().state());
             SelfTest.onTick(client);
         });
-        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || session.onChat(message.getString()));
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (overlay) {
+                return true;
+            }
+            String text = message.getString();
+            cookie.onChat(text.replaceAll("§.", ""));
+            return session.onChat(text);
+        });
         Thread.startVirtualThread(NeuRepo::ensure);
         EventLog.info("Orion loaded" + (config.autoConnect ? ", connecting to " + config.server : "")
                 + (config.practiceMode ? " (practice mode)" : ""));
