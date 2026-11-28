@@ -22,8 +22,19 @@ JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-25.0.5.8-hotspot" ./gradlew.bat
 ```
 The self-test (`SelfTest.java`) joins the `OrionTest` world, logs `SELFTEST ...` lines and quits.
 
+## VPS
+- `deploy/setup.sh` (run as root on the VPS) installs Temurin 25, HeadlessMC (pinned), Fabric + Fabric API,
+  the `orion` user, `orion.service`, Tailscale and ufw. Game dir: `/home/orion/game`.
+- The Microsoft login is HeadlessMC's (`login`, device code, once over SSH); the mod restarts the client when the
+  session expires so the launcher refreshes it.
+- `deploy/deploy.sh <host>` builds locally, uploads the jar and restarts the service.
+- Logs: `journalctl -u orion`. The API token is only in `config/orion/token.txt`, never in logs.
+
 ## Layout
-- `com.exkor.orion`: `OrionClient` entrypoint, `Chat`, `SelfTest`
+- `com.exkor.orion`: `OrionClient` entrypoint, `OrionConfig`, `EventLog` (app log), `Chat`, `SelfTest`
+- `session/`: `Session` (connect, /locraw, limbo/lobby → SkyBlock, backoff reconnects, session timers), `Location`, `Backoff`
+- `api/`: `ControlApi` (JDK HttpServer, bearer token, Tailscale/loopback bind), `ApiToken`, `BindAddress`;
+  web app in `assets/orion/web/` (plain HTML/CSS/JS)
 - `ui/`: `ScreenUtil` (menu clicks, names, purse/scoreboard, abort + jitter), `SignInput` (+ `mixin/SignFillMixin`)
 - `data/`: `ItemNames` (id ↔ name, bundled `assets/orion/item-names.json` + current NEU names), `NeuRepo`, `SkyblockId`
 - Pure logic (decision engine, fees, ledger, parsing) stays free of Minecraft classes and gets JUnit tests.

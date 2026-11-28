@@ -1,0 +1,240 @@
+package com.exkor.orion.api;
+
+import com.exkor.orion.EventLog;
+import com.exkor.orion.OrionClient;
+import com.exkor.orion.OrionConfig;
+import com.exkor.orion.session.Session;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import net.minecraft.client.Minecraft;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.Executors;
+
+/**
+ * HTTP API and web app. Binds to the Tailscale address (or 127.0.0.1 until Tailscale is up) and answers
+ * /api/* only with the bearer token.
+ */
+public final class ControlApi {
+    private static final Gson GSON = new Gson();
+    private static final int MAX_BODY = 4096;
+    private static final Map<String, String> STATIC = Map.of(
+            "/", "index.html",
+            "/index.html", "index.html",
+            "/app.js", "app.js",
+            "/style.css", "style.css");
+
+    private final OrionConfig config;
+    private final Session session;
+    private final ApiToken token;
+    private HttpServer server;
+    private InetAddress boundTo;
+    private volatile boolean stopped;
+
+    public ControlApi(OrionConfig config, Session session, ApiToken token) {
+        this.config = config;
+        this.session = session;
+        this.token = token;
+    }
+
+    /** "http://host:port", or null when not listening. */
+    public synchronized String baseUrl() {
+        return boundTo == null ? null : "http://" + boundTo.getHostAddress() + ":" + config.apiPort;
+    }
+
+    public ApiToken token() {
+        return token;
+    }
+
+    /** Its dispatcher thread is not a daemon: the game cannot exit while the server runs. */
+    public synchronized void stop() {
+        stopped = true;
+        if (server != null) {
+            server.stop(0);
+            server = null;
+            boundTo = null;
+        }
+    }
+
+    /** Starts the server, and moves it to the Tailscale address once that appears. */
+    public void start() {
+        bind();
+        if (config.apiHost.equalsIgnoreCase("auto")) {
+            Thread.ofVirtual().name("orion-api-bind").start(() -> {
+                while (!stopped) {
+                    try {
+                        Thread.sleep(30_000L);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    InetAddress tailscale = BindAddress.tailscale();
+                    if (tailscale != null && !tailscale.equals(boundTo)) {
+                        bind();
+                    }
+                }
+            });
+        }
+    }
+
+    private synchronized void bind() {
+        if (stopped) {
+            return;
+        }
+        InetAddress address;
+        try {
+            address = BindAddress.resolve(config.apiHost);
+        } catch (IOException e) {
+            EventLog.error("Control API: unknown apiHost '" + config.apiHost + "'");
+            return;
+        }
+        if (address == null) {
+            address = BindAddress.loopback();
+        }
+        if (address.equals(boundTo) && server != null) {
+            return;
+        }
+        try {
+            HttpServer next = HttpServer.create(new InetSocketAddress(address, config.apiPort), 0);
+            next.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+            next.createContext("/", this::handle);
+            if (server != null) {
+                server.stop(0);
+            }
+            next.start();
+            server = next;
+            boundTo = address;
+            EventLog.info("Control API on http://" + address.getHostAddress() + ":" + config.apiPort
+                    + "/ (token in config/orion/token.txt)");
+        } catch (IOException e) {
+            EventLog.error("Control API could not start on " + address.getHostAddress() + ":" + config.apiPort + ": " + e.getMessage());
+        }
+    }
+
+    private void handle(HttpExchange ex) throws IOException {
+        try (ex) {
+            ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+            ex.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+            String path = ex.getRequestURI().getPath();
+            if (!path.startsWith("/api/")) {
+                serveStatic(ex, path);
+                return;
+            }
+            ex.getResponseHeaders().set("Cache-Control", "no-store");
+            if (!token.matches(ex.getRequestHeaders().getFirst("Authorization"))) {
+                sleepQuietly(500);
+                send(ex, 401, error("unauthorized"));
+                return;
+            }
+            String method = ex.getRequestMethod();
+            switch (path) {
+                case "/api/status" -> {
+                    if (method.equals("GET")) send(ex, 200, GSON.toJson(session.status()));
+                    else send(ex, 405, error("method not allowed"));
+                }
+                case "/api/events" -> {
+                    if (method.equals("GET")) send(ex, 200, GSON.toJson(EventLog.after(afterParam(ex))));
+                    else send(ex, 405, error("method not allowed"));
+                }
+                case "/api/control" -> {
+                    if (method.equals("POST")) control(ex);
+                    else send(ex, 405, error("method not allowed"));
+                }
+                default -> send(ex, 404, error("not found"));
+            }
+        } catch (RuntimeException e) {
+            OrionClient.LOG.warn("Control API request failed", e);
+        }
+    }
+
+    private void control(HttpExchange ex) throws IOException {
+        String action;
+        try (InputStream in = ex.getRequestBody()) {
+            byte[] body = in.readNBytes(MAX_BODY);
+            JsonObject json = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+            action = json.get("action").getAsString();
+        } catch (RuntimeException e) {
+            send(ex, 400, error("expected {\"action\": ...}"));
+            return;
+        }
+        Runnable run = switch (action) {
+            case "start" -> session::start;
+            case "stop" -> session::stop;
+            case "reconnect" -> session::reconnect;
+            default -> null;
+        };
+        if (run == null) {
+            send(ex, 400, error("unknown action"));
+            return;
+        }
+        Minecraft.getInstance().execute(run);
+        send(ex, 200, "{\"ok\":true}");
+    }
+
+    private static long afterParam(HttpExchange ex) {
+        String query = ex.getRequestURI().getQuery();
+        if (query != null && query.startsWith("after=")) {
+            try {
+                return Long.parseLong(query.substring(6));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return 0;
+    }
+
+    private static void serveStatic(HttpExchange ex, String path) throws IOException {
+        String file = STATIC.get(path);
+        if (file == null || !ex.getRequestMethod().equals("GET")) {
+            send(ex, 404, "not found", "text/plain");
+            return;
+        }
+        try (InputStream in = ControlApi.class.getResourceAsStream("/assets/orion/web/" + file)) {
+            if (in == null) {
+                send(ex, 404, "not found", "text/plain");
+                return;
+            }
+            String type = file.endsWith(".js") ? "text/javascript" : file.endsWith(".css") ? "text/css" : "text/html";
+            ex.getResponseHeaders().set("Content-Security-Policy",
+                    "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
+            send(ex, 200, in.readAllBytes(), type + "; charset=utf-8");
+        }
+    }
+
+    private static String error(String message) {
+        return "{\"error\":\"" + message.replace("\"", "\\\"") + "\"}";
+    }
+
+    private static void send(HttpExchange ex, int code, String json) throws IOException {
+        send(ex, code, json, "application/json");
+    }
+
+    private static void send(HttpExchange ex, int code, String body, String type) throws IOException {
+        send(ex, code, body.getBytes(StandardCharsets.UTF_8), type.contains("charset") ? type : type + "; charset=utf-8");
+    }
+
+    private static void send(HttpExchange ex, int code, byte[] body, String type) throws IOException {
+        ex.getResponseHeaders().set("Content-Type", type);
+        ex.sendResponseHeaders(code, body.length == 0 ? -1 : body.length);
+        if (body.length > 0) {
+            try (OutputStream out = ex.getResponseBody()) {
+                out.write(body);
+            }
+        }
+    }
+
+    private static void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

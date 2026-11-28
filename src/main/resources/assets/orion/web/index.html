@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Orion</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Orion</h1>
+    <span id="conn" class="pill">…</span>
+  </header>
+
+  <section id="login" hidden>
+    <form id="login-form" class="card">
+      <label for="token">Access token</label>
+      <input id="token" type="password" autocomplete="current-password" required>
+      <p class="hint">On the server: <code>sudo cat /home/orion/game/config/orion/token.txt</code></p>
+      <button type="submit">Open</button>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <div class="card status">
+      <div class="state"><span id="state" class="pill">…</span><span id="mode" class="pill muted"></span></div>
+      <dl>
+        <dt>Where</dt><dd id="where">–</dd>
+        <dt>Account</dt><dd id="account">–</dd>
+        <dt>Purse</dt><dd id="purse">–</dd>
+        <dt>Online for</dt><dd id="online">–</dd>
+        <dt>Next attempt</dt><dd id="next">–</dd>
+        <dt>Failed reconnects</dt><dd id="failures">–</dd>
+        <dt>Last disconnect</dt><dd id="last">–</dd>
+        <dt>Client up</dt><dd id="uptime">–</dd>
+      </dl>
+    </div>
+
+    <div class="controls">
+      <button data-action="start">Start</button>
+      <button data-action="reconnect">Reconnect</button>
+      <button data-action="stop" class="danger">Stop</button>
+    </div>
+
+    <div class="card">
+      <h2>Log</h2>
+      <ol id="log"></ol>
+    </div>
+
+    <button id="logout" class="link">Forget token</button>
+  </section>
+</main>
+</body>
+</html>

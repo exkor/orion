@@ -1,0 +1,60 @@
+package com.exkor.orion;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Settings in config/orion/config.json; missing fields keep their defaults. */
+public final class OrionConfig {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    /** Connect to the server on start and keep reconnecting. Off by default so dev clients stay put. */
+    public boolean autoConnect = false;
+    public String server = "mc.hypixel.net";
+    /** Play this long, then disconnect for {@link #pauseMinutes}. 0 = no limit. */
+    public int sessionMinutes = 0;
+    public int pauseMinutes = 0;
+    /** Consecutive failed reconnects before the bot gives up and waits for Start. */
+    public int maxReconnectFailures = 10;
+
+    /** "auto" = the Tailscale address if there is one, else 127.0.0.1. */
+    public String apiHost = "auto";
+    public int apiPort = 8765;
+
+    public boolean practiceMode = true;
+
+    public static Path dir() {
+        return FabricLoader.getInstance().getConfigDir().resolve("orion");
+    }
+
+    public static OrionConfig load() {
+        Path file = dir().resolve("config.json");
+        OrionConfig config = new OrionConfig();
+        try {
+            if (Files.exists(file)) {
+                OrionConfig read = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), OrionConfig.class);
+                if (read != null) {
+                    config = read;
+                }
+            }
+        } catch (Exception e) {
+            OrionClient.LOG.warn("config.json unreadable, using defaults", e);
+            return config;
+        }
+        config.save();
+        return config;
+    }
+
+    public void save() {
+        try {
+            Files.createDirectories(dir());
+            Files.writeString(dir().resolve("config.json"), GSON.toJson(this), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            OrionClient.LOG.warn("Could not save config.json", e);
+        }
+    }
+}

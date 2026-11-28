@@ -4,6 +4,12 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
+import com.exkor.orion.api.ControlApi;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Arrays;
 
 /**
@@ -35,12 +41,33 @@ final class SelfTest {
             check("orion loaded", FabricLoader.getInstance().isModLoaded(OrionClient.MOD_ID));
             check("sign mixin applied to LocalPlayer", Arrays.stream(LocalPlayer.class.getDeclaredMethods())
                     .anyMatch(m -> m.getName().contains("orionFillSign")));
+            controlApi();
         } catch (Throwable t) {
             failures++;
             OrionClient.LOG.error("SELFTEST crashed", t);
         } finally {
             log(failures == 0 ? "RESULT PASS" : "RESULT FAIL (" + failures + ")");
             client.execute(client::stop);
+        }
+    }
+
+    private static void controlApi() throws Exception {
+        ControlApi api = OrionClient.api();
+        check("control API listening", api != null && api.baseUrl() != null);
+        if (api == null || api.baseUrl() == null) {
+            return;
+        }
+        try (HttpClient http = HttpClient.newHttpClient()) {
+            URI status = URI.create(api.baseUrl() + "/api/status");
+            int noToken = http.send(HttpRequest.newBuilder(status).GET().build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+            check("status without token is refused (" + noToken + ")", noToken == 401);
+            HttpResponse<String> ok = http.send(HttpRequest.newBuilder(status)
+                    .header("Authorization", "Bearer " + api.token().value()).GET().build(), HttpResponse.BodyHandlers.ofString());
+            check("status with token (" + ok.statusCode() + ")", ok.statusCode() == 200 && ok.body().contains("\"state\""));
+            log("status " + ok.body());
+            int page = http.send(HttpRequest.newBuilder(URI.create(api.baseUrl() + "/")).GET().build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode();
+            check("web app served (" + page + ")", page == 200);
         }
     }
 

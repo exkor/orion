@@ -1,0 +1,149 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const KEY = "orion.token";
+let token = load();
+let lastEvent = 0;
+let timer = null;
+
+function load() {
+  try { return localStorage.getItem(KEY) || ""; } catch { return ""; }
+}
+
+function store(value) {
+  try { value ? localStorage.setItem(KEY, value) : localStorage.removeItem(KEY); } catch { /* private mode */ }
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: "Bearer " + token },
+  });
+  if (res.status === 401) {
+    throw Object.assign(new Error("unauthorized"), { unauthorized: true });
+  }
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+const STATE = {
+  SKYBLOCK: ["On SkyBlock", "good"],
+  JOINING: ["Joining", "warn"],
+  LIMBO: ["In limbo", "warn"],
+  CONNECTING: ["Connecting", "warn"],
+  WAITING: ["Waiting to reconnect", "warn"],
+  PAUSED: ["Paused", ""],
+  STOPPED: ["Stopped", "bad"],
+};
+
+function pill(el, text, kind) {
+  el.textContent = text;
+  el.className = "pill" + (kind ? " " + kind : "");
+}
+
+function duration(ms) {
+  if (ms <= 0) return "–";
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+}
+
+function coins(n) {
+  if (n < 0) return "–";
+  return n.toLocaleString("en-US");
+}
+
+function render(s) {
+  const now = Date.now();
+  const [label, kind] = STATE[s.state] || [s.state, ""];
+  pill($("state"), label, kind);
+  $("mode").textContent = s.practice ? "practice" : "live";
+  $("where").textContent = s.location || "–";
+  $("account").textContent = s.account || "–";
+  $("purse").textContent = coins(s.purse);
+  $("online").textContent = s.onlineSince ? duration(now - s.onlineSince) : "–";
+  $("next").textContent = s.nextAttemptAt ? "in " + duration(s.nextAttemptAt - now) : "–";
+  $("failures").textContent = s.failures;
+  $("last").textContent = s.lastDisconnect || "–";
+  $("uptime").textContent = duration(now - s.startedAt);
+  const running = s.state !== "STOPPED";
+  document.querySelector('[data-action="start"]').disabled = running && s.state !== "PAUSED" && s.state !== "WAITING";
+  document.querySelector('[data-action="stop"]').disabled = !running;
+}
+
+function addEvents(events) {
+  const list = $("log");
+  for (const e of events) {
+    const li = document.createElement("li");
+    const time = document.createElement("time");
+    time.textContent = new Date(e.time).toLocaleTimeString("en-GB");
+    const text = document.createElement("span");
+    text.className = e.level;
+    text.textContent = e.text;
+    li.append(time, text);
+    list.prepend(li);
+    lastEvent = Math.max(lastEvent, e.id);
+  }
+  while (list.children.length > 300) list.lastChild.remove();
+}
+
+async function refresh() {
+  try {
+    const [status, events] = await Promise.all([api("/api/status"), api("/api/events?after=" + lastEvent)]);
+    render(status);
+    addEvents(events);
+    pill($("conn"), "connected", "good");
+  } catch (e) {
+    if (e.unauthorized) return showLogin("Wrong token");
+    pill($("conn"), "bot unreachable", "bad");
+  }
+}
+
+function showApp() {
+  $("login").hidden = true;
+  $("app").hidden = false;
+  refresh();
+  clearInterval(timer);
+  timer = setInterval(refresh, 2000);
+}
+
+function showLogin(message) {
+  clearInterval(timer);
+  $("app").hidden = true;
+  $("login").hidden = false;
+  pill($("conn"), message || "locked", message ? "bad" : "");
+  $("token").focus();
+}
+
+$("login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  token = $("token").value.trim();
+  store(token);
+  lastEvent = 0;
+  $("log").replaceChildren();
+  showApp();
+});
+
+$("logout").addEventListener("click", () => {
+  token = "";
+  store("");
+  showLogin();
+});
+
+for (const button of document.querySelectorAll("[data-action]")) {
+  button.addEventListener("click", async () => {
+    const action = button.dataset.action;
+    if (action === "stop" && !confirm("Disconnect the bot and stop reconnecting?")) return;
+    button.disabled = true;
+    try {
+      await api("/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+    } catch (e) {
+      if (e.unauthorized) return showLogin("Wrong token");
+    }
+    setTimeout(refresh, 300);
+  });
+}
+
+token ? showApp() : showLogin();
