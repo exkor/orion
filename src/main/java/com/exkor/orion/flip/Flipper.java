@@ -3,7 +3,7 @@ package com.exkor.orion.flip;
 import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionConfig;
 import com.exkor.orion.buy.Buyer;
-import com.exkor.orion.buy.Purchases;
+import com.exkor.orion.sell.Ledger;
 import com.exkor.orion.session.Session;
 import com.exkor.orion.ui.ScreenUtil;
 import net.minecraft.client.Minecraft;
@@ -23,13 +23,13 @@ public final class Flipper {
     private final OrionConfig config;
     private final FlipFeed feed = new FlipFeed();
     private final PracticeExposure practice = new PracticeExposure();
-    private final Purchases purchases;
+    private final Ledger purchases;
     private final Buyer buyer;
     private final FlipSource source;
     private int ticks;
     private List<String> lastScoreboard = List.of();
 
-    public Flipper(OrionConfig config, Path dataDir, Buyer buyer, Purchases purchases) {
+    public Flipper(OrionConfig config, Path dataDir, Buyer buyer, Ledger purchases) {
         this.config = config;
         this.buyer = buyer;
         this.purchases = purchases;

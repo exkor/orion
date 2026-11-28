@@ -4,6 +4,8 @@ import com.exkor.orion.EventLog;
 import com.exkor.orion.OrionClient;
 import com.exkor.orion.OrionConfig;
 import com.exkor.orion.buy.Buyer;
+import com.exkor.orion.sell.Ledger;
+import com.exkor.orion.sell.Seller;
 import com.exkor.orion.cookie.CookieBuff;
 import com.exkor.orion.cookie.CookieKeeper;
 import com.exkor.orion.flip.FlipFeed;
@@ -46,13 +48,18 @@ public final class ControlApi {
     private final Flipper flipper;
     private final Buyer buyer;
     private final CookieKeeper cookie;
+    private final Ledger ledger;
+    private final Seller seller;
     private final ApiToken token;
     private HttpServer server;
     private ExecutorService executor;
     private volatile InetAddress boundTo;
     private volatile boolean stopped;
 
-    public ControlApi(OrionConfig config, Session session, Flipper flipper, Buyer buyer, CookieKeeper cookie, ApiToken token) {
+    public ControlApi(OrionConfig config, Session session, Flipper flipper, Buyer buyer, CookieKeeper cookie,
+                      Ledger ledger, Seller seller, ApiToken token) {
+        this.ledger = ledger;
+        this.seller = seller;
         this.config = config;
         this.session = session;
         this.flipper = flipper;
@@ -171,6 +178,10 @@ public final class ControlApi {
                     if (method.equals("GET")) send(ex, 200, source());
                     else send(ex, 405, error("method not allowed"));
                 }
+                case "/api/items" -> {
+                    if (method.equals("GET")) send(ex, 200, items());
+                    else send(ex, 405, error("method not allowed"));
+                }
                 case "/api/buys" -> {
                     if (method.equals("GET")) send(ex, 200, buys(afterParam(ex)));
                     else send(ex, 405, error("method not allowed"));
@@ -245,6 +256,27 @@ public final class ControlApi {
             }
             out.add(row);
         }
+        return out.toString();
+    }
+
+    private String items() {
+        JsonObject out = new JsonObject();
+        out.add("totals", GSON.toJsonTree(ledger.totals(System.currentTimeMillis())));
+        JsonArray list = new JsonArray();
+        var all = ledger.all();
+        for (int k = all.size() - 1; k >= 0 && list.size() < 100; k--) {
+            Ledger.Item i = all.get(k);
+            JsonObject row = GSON.toJsonTree(i).getAsJsonObject();
+            Long profit = i.profit();
+            if (profit != null) {
+                row.addProperty("profit", profit);
+            }
+            list.add(row);
+        }
+        out.add("items", list);
+        out.addProperty("seller", seller.last());
+        out.addProperty("sellerBusy", seller.busy());
+        out.addProperty("auto", config.selling.auto);
         return out.toString();
     }
 

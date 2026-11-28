@@ -3,7 +3,8 @@ package com.exkor.orion;
 import com.exkor.orion.api.ApiToken;
 import com.exkor.orion.api.ControlApi;
 import com.exkor.orion.buy.Buyer;
-import com.exkor.orion.buy.Purchases;
+import com.exkor.orion.sell.Ledger;
+import com.exkor.orion.sell.Seller;
 import com.exkor.orion.cookie.CookieKeeper;
 import com.exkor.orion.data.NeuRepo;
 import com.exkor.orion.flip.Flipper;
@@ -27,12 +28,15 @@ public final class OrionClient implements ClientModInitializer {
     public void onInitializeClient() {
         OrionConfig config = OrionConfig.load();
         session = new Session(config);
-        Purchases purchases = new Purchases(OrionConfig.dir().resolve("purchases.json"));
-        Buyer buyer = new Buyer(config, purchases);
-        flipper = new Flipper(config, OrionConfig.dir().resolve("coflnet"), buyer, purchases);
+        Ledger ledger = new Ledger(OrionConfig.dir().resolve("ledger.json"));
+        Buyer buyer = new Buyer(config, ledger);
+        Seller seller = new Seller(config, ledger);
+        seller.setBuyerBusy(buyer::busy);
+        flipper = new Flipper(config, OrionConfig.dir().resolve("coflnet"), buyer, ledger);
         CookieKeeper cookie = new CookieKeeper(config);
         try {
-            api = new ControlApi(config, session, flipper, buyer, cookie, ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
+            api = new ControlApi(config, session, flipper, buyer, cookie, ledger, seller,
+                    ApiToken.loadOrCreate(OrionConfig.dir().resolve("token.txt")));
             api.start();
         } catch (Exception e) {
             EventLog.error("Control API disabled: " + e);
@@ -49,6 +53,7 @@ public final class OrionClient implements ClientModInitializer {
             buyer.setState(state);
             flipper.tick(client, state);
             cookie.tick(state);
+            seller.tick(state);
             SelfTest.onTick(client);
         });
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
@@ -59,6 +64,7 @@ public final class OrionClient implements ClientModInitializer {
             String plain = text.replaceAll("§.", "").trim();
             cookie.onChat(plain);
             buyer.onChat(plain);
+            seller.onChat(plain);
             return session.onChat(text);
         });
         Thread.startVirtualThread(NeuRepo::ensure);

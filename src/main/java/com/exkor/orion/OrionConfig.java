@@ -3,6 +3,7 @@ package com.exkor.orion;
 import com.exkor.orion.buy.BuyingSettings;
 import com.exkor.orion.cookie.CookieSettings;
 import com.exkor.orion.flip.Rules;
+import com.exkor.orion.sell.SellingSettings;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
@@ -34,6 +35,7 @@ public final class OrionConfig {
     public Rules rules = new Rules();
     public CookieSettings cookie = new CookieSettings();
     public BuyingSettings buying = new BuyingSettings();
+    public SellingSettings selling = new SellingSettings();
 
     public static Path dir() {
         return FabricLoader.getInstance().getConfigDir().resolve("orion");
@@ -54,6 +56,9 @@ public final class OrionConfig {
                 }
                 if (config.buying == null) {
                     config.buying = new BuyingSettings();
+                }
+                if (config.selling == null) {
+                    config.selling = new SellingSettings();
                 }
             }
         } catch (Exception e) {

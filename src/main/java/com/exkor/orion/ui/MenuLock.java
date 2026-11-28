@@ -7,8 +7,26 @@ import java.util.concurrent.locks.ReentrantLock;
 public final class MenuLock {
     private static final ReentrantLock LOCK = new ReentrantLock();
     private static volatile String holder = "";
+    private static volatile boolean buyerWaiting;
 
     private MenuLock() {}
+
+    /**
+     * The buyer's turn: lower-priority holders (seller, cookie) see {@link #buyerWaiting()} in their abort check and
+     * hand the menus over at their next step.
+     */
+    public static boolean acquireForBuyer(long waitMs) {
+        buyerWaiting = true;
+        try {
+            return tryAcquire("buyer", waitMs);
+        } finally {
+            buyerWaiting = false;
+        }
+    }
+
+    public static boolean buyerWaiting() {
+        return buyerWaiting;
+    }
 
     /** True if the lock was taken; {@link #release()} it in a finally block. */
     public static boolean tryAcquire(String who, long waitMs) {

@@ -96,6 +96,16 @@ code { font-size: 12px; }
 #buys .failed { color: var(--bad); }
 #buys:empty::after { content: "No auctions opened yet."; color: var(--muted); font-size: 13px; }
 
+#items { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; }
+#items li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+#items li:last-child { border-bottom: 0; }
+#items .name { font-weight: 600; overflow-wrap: anywhere; }
+#items .sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#items .right { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#items .pos { color: var(--good); font-weight: 600; }
+#items .neg { color: var(--bad); font-weight: 600; }
+#items:empty::after { content: "Nothing bought yet."; color: var(--muted); font-size: 13px; }
+
 #log { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; font: 12.5px/1.5 ui-monospace, Consolas, monospace; }
 #log li { display: flex; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 #log li:last-child { border-bottom: 0; }

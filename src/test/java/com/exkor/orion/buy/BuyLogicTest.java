@@ -1,9 +1,7 @@
 package com.exkor.orion.buy;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -37,16 +35,4 @@ class BuyLogicTest {
         assertEquals(-1, AuctionMenu.paid("[NPC] Banker: Hi"));
     }
 
-    @Test
-    void purchasesPersistAndCount(@TempDir Path dir) {
-        Path file = dir.resolve("purchases.json");
-        long now = 1_800_000_000_000L;
-        Purchases p = new Purchases(file);
-        p.add(new Purchases.Purchase(now - 2 * 3_600_000L, "a", "Old", "OLD", 3_000_000, 4_000_000));
-        p.add(new Purchases.Purchase(now - 60_000L, "b", "New", "NEW", 2_000_000, 3_000_000));
-        Purchases reloaded = new Purchases(file);
-        assertEquals(2, reloaded.all().size());
-        assertEquals(1, reloaded.buysInLastHour(now));
-        assertEquals(5_000_000, reloaded.coinsTiedUp());
-    }
 }

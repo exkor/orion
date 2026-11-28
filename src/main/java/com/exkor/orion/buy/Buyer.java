@@ -6,6 +6,7 @@ import com.exkor.orion.OrionConfig;
 import com.exkor.orion.data.SkyblockId;
 import com.exkor.orion.flip.DecisionEngine;
 import com.exkor.orion.flip.Flip;
+import com.exkor.orion.sell.Ledger;
 import com.exkor.orion.session.Session;
 import com.exkor.orion.ui.MenuLock;
 import com.exkor.orion.ui.ScreenUtil;
@@ -31,7 +32,7 @@ public final class Buyer {
     private static final long CONFIRM_WAIT_MS = 8_000L;
 
     private final OrionConfig config;
-    private final Purchases purchases;
+    private final Ledger ledger;
     private final AtomicBoolean busy = new AtomicBoolean();
     private final ArrayDeque<Attempt> attempts = new ArrayDeque<>();
     private volatile Session.State state = Session.State.STOPPED;
@@ -44,9 +45,9 @@ public final class Buyer {
     private volatile long chatPaid = -1;
     private long nextId = System.currentTimeMillis();
 
-    public Buyer(OrionConfig config, Purchases purchases) {
+    public Buyer(OrionConfig config, Ledger ledger) {
         this.config = config;
-        this.purchases = purchases;
+        this.ledger = ledger;
         config.practiceMode = true;
     }
 
@@ -143,7 +144,7 @@ public final class Buyer {
     private void run(Flip flip, boolean live, long startEpoch) {
         long[] t = {-1, -1, -1, -1, -1};
         String outcome;
-        if (!MenuLock.tryAcquire("buyer", 300)) {
+        if (!MenuLock.acquireForBuyer(3_000)) {
             busy.set(false);
             record(flip, live, t, "skipped: menus in use (" + MenuLock.holder() + ")");
             return;
@@ -251,8 +252,7 @@ public final class Buyer {
         boolean confirmed = chatAt >= sentAt && chatOutcome == AuctionMenu.Outcome.BOUGHT;
         long paid = confirmed && chatPaid > 0 ? chatPaid : confirmPrice;
         // Without a purchase message the coins may still be gone: count it, so the limits stay on the safe side.
-        purchases.add(new Purchases.Purchase(System.currentTimeMillis(), flip.auctionId(), flip.itemName(),
-                flip.tag(), paid, flip.target()));
+        ledger.bought(flip.auctionId(), flip.itemName(), flip.tag(), paid, flip.target(), System.currentTimeMillis());
         return confirmed ? "bought for " + coins(paid) : "unconfirmed: no purchase message, counted as bought (check the AH)";
     }
 

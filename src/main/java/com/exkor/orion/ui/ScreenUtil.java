@@ -437,6 +437,73 @@ public final class ScreenUtil {
         return lines == null ? List.of() : lines;
     }
 
+    /** One slot of the open menu (not the player's inventory part). */
+    public record SlotInfo(int index, String name, String id, List<String> lore) {
+        public boolean loreContains(String text) {
+            String t = text.toLowerCase(Locale.ROOT);
+            for (String line : lore) {
+                if (line.toLowerCase(Locale.ROOT).contains(t)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** The text after "prefix" in the first lore line starting with it, or null. */
+        public String loreValue(String prefix) {
+            for (String line : lore) {
+                if (line.trim().toLowerCase(Locale.ROOT).startsWith(prefix.toLowerCase(Locale.ROOT))) {
+                    return line.trim().substring(prefix.length()).trim();
+                }
+            }
+            return null;
+        }
+    }
+
+    /** All non-empty slots of the open menu, without the player's inventory. */
+    public static List<SlotInfo> slots() {
+        List<SlotInfo> out = sync(() -> {
+            List<SlotInfo> list = new ArrayList<>();
+            if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> container)) {
+                return list;
+            }
+            for (int i = 0; i < containerSize(container); i++) {
+                ItemStack stack = itemAt(container, i);
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                List<String> lore = new ArrayList<>();
+                var l = stack.get(net.minecraft.core.component.DataComponents.LORE);
+                if (l != null) {
+                    for (var line : l.lines()) {
+                        lore.add(cleanName(line.getString()));
+                    }
+                }
+                list.add(new SlotInfo(i, cleanName(stack.getHoverName().getString()),
+                        com.exkor.orion.data.SkyblockId.of(stack), lore));
+            }
+            return list;
+        });
+        return out == null ? List.of() : out;
+    }
+
+    /** Menu slot of an item with this SkyBlock id in the player's inventory part of the open menu, or -1. */
+    public static int containerInventorySlot(String skyblockId) {
+        Integer slot = sync(() -> {
+            if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> container)) {
+                return -1;
+            }
+            var items = container.getMenu().getItems();
+            for (int i = containerSize(container); i < items.size(); i++) {
+                if (skyblockId.equalsIgnoreCase(String.valueOf(com.exkor.orion.data.SkyblockId.of(items.get(i))))) {
+                    return i;
+                }
+            }
+            return -1;
+        });
+        return slot == null ? -1 : slot;
+    }
+
     /** SkyBlock id of the item in a menu slot, or null. */
     public static String slotSkyblockId(int slot) {
         return sync(() -> {

@@ -190,6 +190,34 @@ $("mode-toggle").addEventListener("click", () => {
 
 $("kill").addEventListener("click", () => control("kill"));
 
+const STATE_TEXT = { BOUGHT: "bought, to claim", CLAIMED: "claimed, to list", LISTED: "listed", COLLECTED: "sold" };
+
+function renderItems(d) {
+  const t = d.totals;
+  const kind = t.profitTotal > 0 ? "good" : t.profitTotal < 0 ? "bad" : "";
+  pill($("profit"), `${t.profitToday >= 0 ? "+" : ""}${short(t.profitToday)} today · ${t.profitTotal >= 0 ? "+" : ""}${short(t.profitTotal)} total`, kind);
+  $("items-info").textContent = `${t.sold} sold · ${t.listed} listed · ${short(t.tiedUp)} tied up`
+    + (d.auto ? "" : " · auto-selling off") + (d.seller ? " · " + d.seller : "");
+  const list = $("items");
+  list.replaceChildren();
+  for (const i of d.items) {
+    const li = el("li");
+    const left = el("div");
+    left.append(el("div", "name", i.name), el("div", "sub",
+      `${STATE_TEXT[i.state] || i.state} · cost ${short(i.cost)}` + (i.listPrice ? ` · listed ${short(i.listPrice)}` : "")
+      + (i.listings > 1 ? ` (${i.listings}×)` : "") + (i.fees ? ` · fees ${short(i.fees)}` : "")));
+    const right = el("div", "right");
+    if (i.profit != null) {
+      right.append(el("div", i.profit >= 0 ? "pos" : "neg", (i.profit >= 0 ? "+" : "") + short(i.profit)),
+        el("div", "sub", "got " + short(i.collected)));
+    } else {
+      right.append(el("div", "sub", "target " + short(i.target)));
+    }
+    li.append(left, right);
+    list.append(li);
+  }
+}
+
 let cookieAuto = false;
 
 function renderCookie(c) {
@@ -230,11 +258,12 @@ async function refresh() {
   if (busy) return;
   busy = true;
   try {
-    const [status, events, source, flips, cookie, buys] = await Promise.all([
+    const [status, events, source, flips, cookie, buys, items] = await Promise.all([
       api("/api/status"), api("/api/events?after=" + lastEvent), api("/api/source"), api("/api/flips?after=" + lastFlip),
-      api("/api/cookie"), api("/api/buys?after=" + lastBuy),
+      api("/api/cookie"), api("/api/buys?after=" + lastBuy), api("/api/items"),
     ]);
     render(status);
+    renderItems(items);
     renderMode(buys);
     addBuys(buys.attempts);
     renderCookie(cookie);
