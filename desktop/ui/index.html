@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Orion</title>
+<link rel="stylesheet" href="setup.css">
+<script src="setup.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Orion</h1>
+  <form id="form">
+    <label for="address">Bot address</label>
+    <input id="address" placeholder="100.x.y.z:8765" autocomplete="off" required>
+    <label for="token">Access token</label>
+    <input id="token" type="password" autocomplete="off" required>
+    <p class="hint">On the server: <code>sudo cat /home/orion/game/config/orion/token.txt</code>. Tailscale must be on.</p>
+    <p id="msg" class="hint" role="status"></p>
+    <button type="submit">Connect</button>
+  </form>
+</main>
+</body>
+</html>

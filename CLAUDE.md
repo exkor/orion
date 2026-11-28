@@ -22,6 +22,12 @@ JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-25.0.5.8-hotspot" ./gradlew.bat
 ```
 The self-test (`SelfTest.java`) joins the `OrionTest` world, logs `SELFTEST ...` lines and quits.
 
+## Desktop app
+`desktop/` is a Tauri 2 app (Rust, no Node): `cd desktop && cargo build --release` gives
+`desktop/target/release/orion.exe` (needs the VS C++ build tools). It shows the bot's page, has a tray menu with the
+kill switch and turns WARN/ERROR/buy/sale log lines into Windows notifications. The remote page gets no app
+permissions; only the bundled setup page (`desktop/ui`) may call `connect`.
+
 ## VPS
 - `deploy/setup.sh` (run as root on the VPS) installs Temurin 25, HeadlessMC (pinned), Fabric + Fabric API,
   the `orion` user, `orion.service`, Tailscale and ufw. Game dir: `/home/orion/game`.

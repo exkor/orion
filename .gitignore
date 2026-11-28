@@ -43,3 +43,7 @@ orion-plan.md
 
 # test runs
 logs/
+
+# desktop app build output
+desktop/target/
+desktop/gen/

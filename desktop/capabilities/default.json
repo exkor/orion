@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Only the bundled setup page; the bot's own (remote) page gets no access to the app.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

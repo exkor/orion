@@ -1,0 +1,24 @@
+[package]
+name = "orion-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "Orion desktop app: the bot's status page in a window, tray icon and notifications"
+
+[[bin]]
+name = "orion"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", features = ["json"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

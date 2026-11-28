@@ -1,0 +1,15 @@
+:root { --bg: #0f1115; --card: #171a21; --line: #262a33; --text: #e6e8ec; --muted: #8b919c; --accent: #6aa8ff; --bad: #ef5b5b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 420px; margin: 0 auto; padding: 24px 16px; }
+h1 { font-size: 20px; margin: 0 0 16px; }
+form { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+input:focus { outline: none; border-color: var(--accent); }
+.hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+#msg.bad { color: var(--bad); }
+code { font-size: 12px; }
+button { width: 100%; font: inherit; font-weight: 600; color: var(--text); background: var(--line); border: 1px solid transparent; border-radius: 8px; padding: 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
