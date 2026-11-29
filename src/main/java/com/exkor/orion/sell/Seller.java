@@ -449,7 +449,16 @@ public final class Seller {
         }
         ScreenUtil.waitFor(() -> ScreenUtil.slots().size() > 2, 1_500);
         long now = System.currentTimeMillis();
-        for (ScreenUtil.SlotInfo s : ScreenUtil.slots()) {
+        List<ScreenUtil.SlotInfo> slots = ScreenUtil.slots();
+        for (ScreenUtil.SlotInfo s : slots) {
+            if (s.id() != null && !s.lore().isEmpty()) {
+                Ledger.Item match = listedItem(s);
+                OrionClient.LOG.info("[Seller] Manage Auctions slot {}: id={} price={} matched={} lore={}", s.index(), s.id(),
+                        AuctionMenu.price(s.lore()), match == null ? "no" : match.name, String.join(" | ", s.lore()));
+            }
+        }
+        reconcile(slots, now);
+        for (ScreenUtil.SlotInfo s : slots) {
             Ledger.Item item = listedItem(s);
             if (item == null) {
                 continue; // not ours to touch
@@ -471,6 +480,40 @@ public final class Seller {
             }
         }
         last = ledger.count(Ledger.State.LISTED) + " listed, nothing sold yet";
+    }
+
+    /**
+     * LISTED items no longer shown in Manage Auctions were handled by hand: if none is in the inventory the coins were
+     * collected (booked at the list price minus the claim tax, marked estimated); otherwise it is marked GONE.
+     */
+    private void reconcile(List<ScreenUtil.SlotInfo> slots, long now) {
+        boolean ownShown = slots.stream().anyMatch(s -> s.loreContains("this is your own auction"));
+        if (!ownShown) {
+            return; // menu not (fully) loaded, or no auctions at all: don't guess
+        }
+        for (Ledger.Item item : ledger.all()) {
+            if (item.state != Ledger.State.LISTED || now - item.listedAt < 120_000L) {
+                continue;
+            }
+            boolean shown = slots.stream().anyMatch(s -> item.tag != null && item.tag.equalsIgnoreCase(String.valueOf(s.id()))
+                    && AuctionMenu.price(s.lore()) == item.listPrice);
+            if (shown) {
+                continue;
+            }
+            if (ScreenUtil.inventoryCount(item.tag) > 0) {
+                // Possibly cancelled by hand, but it could also be the player's own copy: never relist a guess.
+                gone(item, "no longer in Manage Auctions and one is in the inventory; check it by hand");
+            } else {
+                long coins = item.listPrice - Fees.claimTax(item.listPrice);
+                done(item, i -> {
+                    i.state = Ledger.State.COLLECTED;
+                    i.collected = coins;
+                    i.collectedAt = now;
+                    i.note = "collected by hand; amount estimated";
+                });
+                EventLog.info("Seller: " + item.name + " was collected by hand, booked " + coins(coins) + " (estimated)");
+            }
+        }
     }
 
     private void fail(String why) {

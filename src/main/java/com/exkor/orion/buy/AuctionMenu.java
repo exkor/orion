@@ -15,7 +15,8 @@ public final class AuctionMenu {
 
     public enum Outcome { BOUGHT, LOST, OTHER }
 
-    private static final Pattern PRICE = Pattern.compile("(?i)^(?:price|buy it now|cost)\\s*:\\s*([\\d,]+(?:\\.\\d+)?)\\s*coins");
+    /** "Buy it now:" on a running auction, "Sold for:" once it sold (Manage Auctions), "Price:"/"Cost:" in buy menus. */
+    private static final Pattern PRICE = Pattern.compile("(?i)^(?:price|buy it now|sold for|cost)\\s*:\\s*([\\d,]+(?:\\.\\d+)?)\\s*coins");
     private static final Pattern PURCHASED = Pattern.compile("^You purchased (.+?) for ([\\d,]+(?:\\.\\d+)?) coins!?$");
 
     private AuctionMenu() {}

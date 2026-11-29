@@ -12,6 +12,9 @@ class BuyLogicTest {
         assertEquals(1_500_000, AuctionMenu.price(List.of("", "Price: 1,500,000 coins", "", "Click to purchase!")));
         assertEquals(2_000_000, AuctionMenu.price(List.of("Buy it now: 2,000,000 coins")));
         assertEquals(750_000, AuctionMenu.price(List.of("Cost: 750,000 coins")));
+        // A sold auction in Manage Auctions (real lore from the VPS).
+        assertEquals(11_749_999, AuctionMenu.price(List.of("MYTHIC COSMETIC", "-----------------", "Seller: [MVP+] SomePlayer",
+                "Buyer: [MVP+] OtherPlayer", "", "Sold for: 11,749,999 coins", "", "This is your own auction!", "", "Status: Sold!")));
         assertEquals(-1, AuctionMenu.price(List.of("Seller: [MVP+] someone", "Click to purchase!")));
     }
 
