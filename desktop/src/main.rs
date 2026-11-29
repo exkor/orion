@@ -28,6 +28,7 @@ struct Event {
     id: i64,
     level: String,
     text: String,
+    topic: Option<String>,
 }
 
 struct Current(Mutex<Option<Settings>>);
@@ -79,21 +80,26 @@ fn open_bot(app: &AppHandle, s: &Settings) -> Result<(), String> {
     window.navigate(url).map_err(|e| e.to_string())
 }
 
+/// Async with the HTTP check on a blocking thread, so the window stays responsive while it waits.
 #[tauri::command]
-fn connect(app: AppHandle, current: tauri::State<Current>, address: String, token: String) -> Result<(), String> {
+async fn connect(app: AppHandle, address: String, token: String) -> Result<(), String> {
     let token = token.trim().to_string();
     if !valid_token(&token) {
         return Err("That does not look like an Orion token".into());
     }
     let s = Settings { address: normalize(&address)?, token };
-    match get(&s, "/api/status") {
-        Ok(_) => {}
+    let check = s.clone();
+    let answer = tauri::async_runtime::spawn_blocking(move || get(&check, "/api/status").map(|_| ()))
+        .await
+        .map_err(|e| e.to_string())?;
+    match answer {
+        Ok(()) => {}
         Err(ureq::Error::Status(401, _)) => return Err("Wrong token".into()),
         Err(ureq::Error::Status(code, _)) => return Err(format!("The bot answered HTTP {code}")),
         Err(_) => return Err("Bot not reachable. Is Tailscale on?".into()),
     }
     save(&app, &s)?;
-    *current.0.lock().unwrap() = Some(s.clone());
+    *app.state::<Current>().0.lock().unwrap() = Some(s.clone());
     open_bot(&app, &s)
 }
 
@@ -125,13 +131,12 @@ fn kill(app: &AppHandle) {
     }
 }
 
-/// Events worth a notification: warnings, errors, real buys and sales.
+/// Events worth a notification: real buys and sales (by the bot's topic), warnings and errors.
 fn notable(e: &Event) -> Option<&'static str> {
-    if e.text.starts_with("Buy ") && (e.text.contains(": bought") || e.text.contains(": unconfirmed")) {
-        return Some("Bought");
-    }
-    if e.text.starts_with("Seller: Sold") || e.text.starts_with("Seller: sold") {
-        return Some("Sold");
+    match e.topic.as_deref() {
+        Some("buy") => return Some("Bought"),
+        Some("sale") => return Some("Sold"),
+        _ => {}
     }
     match e.level.as_str() {
         "ERROR" => Some("Orion error"),
@@ -144,13 +149,30 @@ fn notable(e: &Event) -> Option<&'static str> {
 fn poll(app: AppHandle) {
     let mut last: Option<i64> = None;
     let mut last_ok = Instant::now();
+    let mut connected = false;
     let mut down = false;
+    let mut rejected = false;
     loop {
         thread::sleep(POLL);
         let s = app.state::<Current>().0.lock().unwrap().clone();
         let Some(s) = s else { continue };
+        if !connected {
+            // The unreachable timer starts once there is a bot to reach, not when the app starts.
+            connected = true;
+            last_ok = Instant::now();
+        }
         let path = format!("/api/events?after={}", last.unwrap_or(0));
-        match get(&s, &path).ok().and_then(|r| r.into_json::<Vec<Event>>().ok()) {
+        let response = get(&s, &path);
+        if let Err(ureq::Error::Status(401, _)) = response {
+            if !rejected {
+                rejected = true;
+                notify(&app, "Orion: token rejected", "The bot no longer accepts the saved token. Use 'Change bot address…' in the tray.");
+            }
+            last_ok = Instant::now();
+            continue;
+        }
+        rejected = false;
+        match response.ok().and_then(|r| r.into_json::<Vec<Event>>().ok()) {
             Some(events) => {
                 last_ok = Instant::now();
                 if down {
